@@ -136,6 +136,7 @@ window.DR_I18N = (() => {
     'Gira el móvil para jugar': 'Turn your phone to play', 'Dark Requiem se juega en horizontal': 'Dark Requiem is played in landscape',
     '¿No gira? Desliza desde la esquina superior derecha para abrir el Centro de control y quita el bloqueo de rotación (el candado).': 'Not turning? Swipe down from the top-right corner to open Control Center and turn off Rotation Lock (the padlock).',
     '¿No gira? Activa «Girar automáticamente» en los ajustes rápidos (desliza desde arriba).': 'Not turning? Turn on «Auto-rotate» in Quick Settings (swipe down from the top).',
+    'Para jugar a pantalla completa en iPhone: Compartir › Añadir a pantalla de inicio, y ábrelo desde su icono.': 'To play full screen on iPhone: Share › Add to Home Screen, then open it from its icon.',
     'presenta': 'presents', 'Un réquiem de acero y sombras': 'A requiem of steel and shadow', 'Pulsa cualquier tecla': 'Press any key', 'Toca la pantalla': 'Tap the screen',
     'Iniciar partida': 'Start game', 'Nueva partida': 'New game', 'Continuar': 'Continue', 'Partidas guardadas': 'Saved games', 'Campaña': 'Campaign',
     'Arsenal y atributos': 'Arsenal & attributes', 'Ajustes': 'Settings', 'Récords': 'Records', 'Bestiario y logros': 'Bestiary & achievements',
@@ -9231,11 +9232,22 @@ function checkRotate() {
   b.classList.toggle('ios', IOS);
   const vw = (window.visualViewport && visualViewport.width) || window.innerWidth, vh = (window.visualViewport && visualViewport.height) || window.innerHeight;
   const on = (COARSE || b.classList.contains('touch-on')) && vh > vw * 1.05 && devicePortrait() !== false;
+  if (!checkRotate.seen) { checkRotate.seen = true; if (!on && COARSE) fsHintIOS(); }   // (abierto ya en horizontal)
   if (on !== b.classList.contains('need-rotate')) {
     b.classList.toggle('need-rotate', on); b.classList.remove('rot-stale'); clearTimeout(rotStale);
     // (si sigue en vertical unos segundos, seguramente está puesto el bloqueo de rotación: se explica cómo quitarlo)
     if (on) rotStale = setTimeout(() => b.classList.add('rot-stale'), 3500);
+    else if (COARSE || b.classList.contains('touch-on')) { G.fsArm = true; fsHintIOS(); }   // ya en horizontal: el próximo toque pide la pantalla completa (03-controles.js)
   }
+}
+// iPhone: Safari no deja poner una página a pantalla completa. Lo que hay es añadir el juego a la pantalla de inicio (se
+// abre sin barras: manifest «fullscreen»). Se sugiere al ponerlo en horizontal, como mucho cada 3 días, y solo si el
+// juego está abierto por sí mismo (dentro de itch.io se añadiría la página de itch, no el juego)
+function fsHintIOS() {
+  if (!IOS || standalone() || window.top !== window) return;
+  const last = +load('dr_hint_fs') || 0; if (Date.now() - last < 3 * 864e5) return;
+  store('dr_hint_fs', Date.now());
+  setTimeout(() => uiToast('Para jugar a pantalla completa en iPhone: Compartir › Añadir a pantalla de inicio, y ábrelo desde su icono.', 9000), 1500);
 }
 function onViewport() { resize(); checkRotate(); }
 window.addEventListener('resize', onViewport);
@@ -10979,13 +10991,21 @@ function toggleMute() {
   const m = AU.toggle(); const b = document.getElementById('btn-mute'); if (b) b.classList.toggle('off', m);
   SET.sfx = !m; store('dr_settings', SET); const c = document.getElementById('set-sfx'); if (c) c.checked = SET.sfx;
 }
-// en móvil: pantalla completa y orientación horizontal fijada (en el primer toque; solo donde el navegador lo permite)
+// en móvil: pantalla completa y orientación horizontal fijada (solo donde el navegador lo permite)
+// (2026-12-04, «haz que cuando gires el móvil se ponga a pantalla completa directamente») ningún navegador deja pedir la
+// pantalla completa sin un toque de quien juega: el giro no cuenta. Así que se pide en el primer toque y, tras girar el
+// móvil a horizontal (checkRotate vuelve a armar G.fsArm), en el primer toque después del giro —y en el título siempre hay
+// que tocar—. Se pide al LEVANTAR el dedo (touchend): touchstart no cuenta como gesto para el navegador y la petición
+// fallaba en silencio. Si quien juega sale de la pantalla completa, no se insiste hasta el siguiente giro.
+// (en iPhone no existe para una página: ahí lo que hay es añadirlo a la pantalla de inicio; checkRotate lo sugiere)
+G.fsArm = true;
 function goFullscreen() {
-  if (G.fsTried) return; G.fsTried = true;
+  if (!G.fsArm) return; G.fsArm = false;
   try {
     const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
-    const p = rq && !document.fullscreenElement ? rq.call(el, { navigationUI: 'hide' }) : null;
     const lock = () => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* no se puede fijar */ } };
+    if (document.fullscreenElement || document.webkitFullscreenElement) { lock(); return; }
+    const p = rq ? rq.call(el, { navigationUI: 'hide' }) : null;
     if (p && p.then) p.then(lock).catch(() => {}); else lock();
   } catch (e) { /* sin pantalla completa */ }
 }
@@ -11027,7 +11047,10 @@ function setupTouch() {
   const stick = document.getElementById('stick'), knob = document.getElementById('knob');
   const enable = () => { if (!touch.on) { touch.on = true; document.body.classList.add('touch-on'); checkRotate(); } };
   if (window.matchMedia && matchMedia('(pointer: coarse)').matches) enable();
-  window.addEventListener('touchstart', () => { enable(); AU.unlock(); goFullscreen(); }, { passive: true });
+  window.addEventListener('touchstart', () => { enable(); AU.unlock(); }, { passive: true });
+  window.addEventListener('touchend', () => { AU.unlock(); goFullscreen(); }, { passive: true });   // (gesto válido para el navegador)
+  // (algunos navegadores solo envían eventos de puntero al tocar: también al levantar el dedo de una pantalla táctil)
+  window.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse' || COARSE) goFullscreen(); });
   window.addEventListener('pointerdown', () => AU.unlock());
   document.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', () => { if (G.state === 'play') advanceScreen(); });
