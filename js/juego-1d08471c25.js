@@ -17074,7 +17074,7 @@ const REC_DRAW = ['drawImage', 'fillRect', 'strokeRect', 'clearRect', 'fill', 's
 const REC_STATE = ['save', 'restore', 'translate', 'scale', 'rotate', 'transform', 'setTransform', 'resetTransform', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'arcTo', 'ellipse', 'rect', 'roundRect', 'clip', 'setLineDash'];
 const REC_ASK = ['getTransform', 'createLinearGradient', 'createRadialGradient', 'createConicGradient', 'createPattern', 'measureText', 'getLineDash', 'isPointInPath'];
 const REC_PROPS = ['globalAlpha', 'globalCompositeOperation', 'fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'lineDashOffset', 'font', 'textAlign', 'textBaseline', 'direction', 'shadowBlur', 'shadowColor', 'shadowOffsetX', 'shadowOffsetY', 'imageSmoothingEnabled', 'imageSmoothingQuality', 'filter'];
-const REC = { on: false, f: 0, act: null, main: null, src: new Set(), g: null, clear: null, playing: false };
+const REC = { on: false, f: 0, act: null, main: null, src: new Set(), g: null, clear: null, playing: false, bg: null, bgSX: 1, bgSY: 1 };
 function recMake() {
   const vc = document.createElement('canvas'); vc.width = vc.height = 1;
   const val = vc.getContext('2d', { willReadFrequently: true }), ops = [], r = { ops, val, vc };
@@ -17093,8 +17093,47 @@ function recSync(r, g) {   // el espejo empieza con el estado del lienzo real (s
 function recPlay(r, g) {
   const o = r.ops; if (!o.length) return;
   REC.playing = true;
-  try { for (let i = 0; i < o.length; i += 2) { const m = o[i], a = o[i + 1]; if (m === '=') g[a[0]] = a[1]; else g[m](...a); } }
+  try {
+    if (r === REC.main && REC.bg) recPlayBg(o);   // (antes de los personajes: también al fondo reducido de su luz)
+    for (let i = 0; i < o.length; i += 2) { const m = o[i], a = o[i + 1]; if (m === '=') g[a[0]] = a[1]; else g[m](...a); }
+  }
   finally { o.length = 0; REC.playing = false; }
+}
+// FONDO REDUCIDO DE LA LUZ DE LOS PERSONAJES (2026-12-04). La integración necesita el decorado a 1/4 (luz envolvente y
+// color ambiente); antes se sacaba leyendo la pantalla a medio pintar, y en la gráfica de un móvil eso obliga a cerrar y
+// volcar la pantalla entera (y a reducirla con calidad alta) a mitad del fotograma. Ahora las mismas órdenes grabadas del
+// decorado se pintan también en ese lienzo pequeño, con todo a escala (la transformación, las sombras), justo antes de
+// pintarlas en la pantalla: la pantalla ya no se lee. Lo que no se sabe escalar (putImageData, leer la propia pantalla)
+// o un fallo deja este camino y se vuelve a la lectura de antes. SKIP.bgRead: la lectura de antes, para comparar.
+function recBgStart() {
+  REC.bg = null;
+  if (!REC.on || SKIP.bgRead || SKIP.actors || SKIP.layer || QUAL.level >= 2 || performance.now() - ACT_BAD < 5000) return;
+  const S = actsEnsure(canvas.width, canvas.height); if (!S) return;
+  const b = S.bg[1]; if (typeof b.reset !== 'function') return;
+  const sx = S.sw / canvas.width, sy = S.sh / canvas.height;
+  b.reset();
+  for (const p of REC_PROPS) if (p in b) { try { b[p] = MAINCTX[p]; } catch (e) { /* propiedad no admitida */ } }
+  b.shadowBlur *= sx; b.shadowOffsetX *= sx; b.shadowOffsetY *= sy; b.imageSmoothingQuality = 'low';
+  const m = MAINCTX.getTransform(); b.setTransform(m.a * sx, m.b * sy, m.c * sx, m.d * sy, m.e * sx, m.f * sy);
+  REC.bg = b; REC.bgSX = sx; REC.bgSY = sy;
+}
+function recPlayBg(o) {
+  const b = REC.bg, sx = REC.bgSX, sy = REC.bgSY;
+  try {
+    for (let i = 0; i < o.length; i += 2) {
+      const m = o[i], a = o[i + 1];
+      // (suavizado siempre «bajo»: con «medio» o «alto», cada imagen reducida a 1/4 obliga a la gráfica a hacer sus
+      //  mipmaps en cada dibujo; medido, +10 ms de gráfica por fotograma. Este fondo va muy desenfocado: no se nota)
+      if (m === '=') { const p = a[0], v = a[1]; if (p !== 'imageSmoothingQuality') b[p] = p === 'shadowBlur' || p === 'shadowOffsetX' ? v * sx : p === 'shadowOffsetY' ? v * sy : v; }
+      else if (m === 'setTransform') {
+        const t = a.length >= 6 ? { a: a[0], b: a[1], c: a[2], d: a[3], e: a[4], f: a[5] } : a[0] || {};
+        b.setTransform((t.a ?? 1) * sx, (t.b ?? 0) * sy, (t.c ?? 0) * sx, (t.d ?? 1) * sy, (t.e ?? 0) * sx, (t.f ?? 0) * sy);
+      }
+      else if (m === 'resetTransform') b.setTransform(sx, 0, 0, sy, 0, 0);
+      else if (m === 'putImageData' || (m === 'drawImage' && a[0] === canvas)) { REC.bg = null; return; }
+      else b[m](...a);
+    }
+  } catch (e) { REC.bg = null; }
 }
 function recFlushAct() {   // la capa: primero se borra lo del fotograma anterior, luego lo grabado
   if (REC.clear) { const c = REC.clear; REC.clear = null; c(); }
@@ -17113,8 +17152,10 @@ function recFrameStart() {
   ctx = MAINCTX; REC.on = false;
   if (SKIP.rec) return;
   recSync(REC.main, MAINCTX); REC.on = true; ctx = REC.main;
+  recBgStart();
 }
 function recMainStop() {
+  REC.bg = null;
   if (!REC.on) return;
   REC.on = false; REC.g = null; ctx = MAINCTX;
   recPlay(REC.main, MAINCTX); REC.src.clear();
@@ -17193,28 +17234,37 @@ function trackActLayer(g) {
   g.stroke = function (...a) { if (on()) { if (a.length) ABOX.full = true; else if (ABP) aboxCommit(g, ABP, lw()); } return P2.stroke.apply(g, a); };
   for (const m of ['fillText', 'strokeText', 'putImageData']) g[m] = function (...a) { if (on()) ABOX.full = true; return P2[m].apply(g, a); };
 }
-function beginActors() {
-  const rec = REC.on;   // (sin capa, los personajes van al decorado, que se sigue grabando)
-  if (QUAL.level >= 2 || SKIP.layer) return;   // calidad baja (automática): los personajes van directos al decorado
-  if (performance.now() - ACT_BAD < 5000) return;
-  const cw = canvas.width, chh = canvas.height, q = 4, sw = Math.ceil(cw / q), sh = Math.ceil(chh / q);
-  const fail = () => { for (const c of [...(ACT || []), ...(ACTS ? [ACTS.bg, ACTS.env0, ACTS.env, ACTS.a, ACTS.w] : [])]) if (c && c[0]) c[0].width = c[0].height = 1; ACT = ACTS = null; ACT_BAD = performance.now(); };
-  if (!ACT || ACT[0][0].width !== cw || ACT[0][0].height !== chh) {
-    if (ACT) for (const c of ACT) c[0].width = c[0].height = 1;   // (se suelta la capa anterior antes de pedir la nueva)
-    ACT = [mk(cw, chh), mk(cw, chh)];
-    if (!ACT.every(c => c[1] && canvasWorks(c[1]))) { fail(); return; }
-    trackActLayer(ACT[0][1]);   // (apunta el recuadro de lo que se dibuja en la capa: ver ABOX)
-  }
+function actFail() {
+  for (const c of [...(ACT || []), ...(ACTS ? [ACTS.bg, ACTS.env0, ACTS.env, ACTS.a, ACTS.w] : [])]) if (c && c[0]) c[0].width = c[0].height = 1;
+  ACT = ACTS = null; ACT_BAD = performance.now(); REC.bg = null;
+}
+function actsEnsure(cw, chh) {   // los lienzos reducidos de la integración (1/4 de la pantalla y menos)
+  const q = 4, sw = Math.ceil(cw / q), sh = Math.ceil(chh / q);
   if (!ACTS || ACTS.bg[0].width !== sw || ACTS.bg[0].height !== sh) {
     const ew = Math.ceil(sw / 6), eh = Math.ceil(sh / 6);
     ACTS = { sw, sh, ew, eh, bg: mk(sw, sh), env0: mk(Math.ceil(sw / 2), Math.ceil(sh / 2)), env: mk(ew, eh), a: mk(sw, sh), w: mk(sw, sh) };
-    if (![ACTS.bg, ACTS.env0, ACTS.env, ACTS.a, ACTS.w].every(c => c[1] && canvasWorks(c[1]))) { fail(); return; }
+    if (![ACTS.bg, ACTS.env0, ACTS.env, ACTS.a, ACTS.w].every(c => c[1] && canvasWorks(c[1]))) { actFail(); return null; }
   }
+  return ACTS;
+}
+function beginActors() {
+  const rec = REC.on, feed = REC.bg;   // (sin capa, los personajes van al decorado, que se sigue grabando)
+  if (QUAL.level >= 2 || SKIP.layer || performance.now() - ACT_BAD < 5000) { REC.bg = null; return; }   // calidad baja (automática): los personajes van directos al decorado
+  const cw = canvas.width, chh = canvas.height;
+  if (!ACT || ACT[0][0].width !== cw || ACT[0][0].height !== chh) {
+    if (ACT) for (const c of ACT) c[0].width = c[0].height = 1;   // (se suelta la capa anterior antes de pedir la nueva)
+    ACT = [mk(cw, chh), mk(cw, chh)];
+    if (!ACT.every(c => c[1] && canvasWorks(c[1]))) { actFail(); return; }
+    trackActLayer(ACT[0][1]);   // (apunta el recuadro de lo que se dibuja en la capa: ver ABOX)
+  }
+  if (!actsEnsure(cw, chh)) return;
   // el decorado ya pintado, reducido: a 1/4 para la luz envolvente y muy desenfocado para el color ambiente
   const S = ACTS, b = S.bg[1], e0 = S.env0[1], e = S.env[1];
-  if (rec) recPlay(REC.main, MAINCTX);   // (lo grabado del decorado se pinta antes de leerlo)
-  b.globalCompositeOperation = 'copy'; b.imageSmoothingQuality = 'high'; b.drawImage(canvas, 0, 0, cw, chh, 0, 0, sw, sh);
-  e0.globalCompositeOperation = 'copy'; e0.drawImage(S.bg[0], 0, 0, sw, sh, 0, 0, S.env0[0].width, S.env0[0].height);
+  if (rec) recPlay(REC.main, MAINCTX);   // (lo grabado del decorado se pinta; con REC.bg, también en el fondo reducido)
+  const fed = rec && feed === b && REC.bg === b; REC.bg = null;
+  if (!fed) { if (typeof b.reset === 'function') b.reset(); b.globalCompositeOperation = 'copy';   // (reset: sin la escala ni el recorte que dejó recPlayBg)
+    b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high'; b.drawImage(canvas, 0, 0, cw, chh, 0, 0, S.sw, S.sh); }
+  e0.globalCompositeOperation = 'copy'; e0.drawImage(S.bg[0], 0, 0, S.sw, S.sh, 0, 0, S.env0[0].width, S.env0[0].height);
   e.globalCompositeOperation = 'copy'; e.drawImage(S.env0[0], 0, 0, S.env0[0].width, S.env0[0].height, 0, 0, S.ew, S.eh);
   const g = ACT[0][1];
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
@@ -17389,9 +17439,27 @@ const DARK_OF = () => {
 // monitor corriente (no digamos un móvil de día) casi todo se veía negro y plano; el caballero, negro sobre negro. La
 // imagen se mezcla en «trama» consigo misma: aclara medios tonos y sombras como una curva de gamma, deja el negro puro
 // en negro y no quema las luces. Más en interiores (criptas, salones), donde hacía más falta.
+// (2026-12-04, Android: 4–5 ms) mezclar la imagen consigo misma obligaba a la gráfica a copiar la pantalla entera a
+// mitad del fotograma. La misma curva, a + k·a·(1 − a), sale sin leerla: se invierte (diferencia con blanco), se oscurece
+// con «soft-light» negro (a − k·a·(1 − a), la fórmula exacta de ese modo) y se vuelve a invertir. Tres rellenos lisos que
+// la gráfica hace sin salir de su memoria de mosaico; comprobado en los 256 tonos: igual a la fórmula, ±1 con la copia.
+// (SKIP.toneCopy: la copia de antes, para compararlas en «Medir rendimiento»)
 function toneLift() {
   const k = A.inWall ? .5 : .32; if (!(k > 0)) return;
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = k; ctx.drawImage(canvas, 0, 0); ctx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (SKIP.toneCopy) { ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = k; ctx.drawImage(canvas, 0, 0); }
+  else {
+    // (solo los píxeles enteros de la zona de juego: en la fila que corta el recorte, a medias, los tres rellenos no se
+    //  deshacen y quedaba una raya gris; fuera, las franjas negras no cambian con la curva)
+    const x0 = Math.max(0, Math.ceil(offX)), y0 = Math.max(0, Math.ceil(offY));
+    const w = Math.min(canvas.width, Math.floor(offX + W * scale)) - x0, h = Math.min(canvas.height, Math.floor(offY + H * scale)) - y0;
+    if (w > 0 && h > 0) {
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'difference'; ctx.fillStyle = '#fff'; ctx.fillRect(x0, y0, w, h);
+      ctx.globalAlpha = k; ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = '#000'; ctx.fillRect(x0, y0, w, h);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'difference'; ctx.fillStyle = '#fff'; ctx.fillRect(x0, y0, w, h);
+    }
+  }
+  ctx.restore();
 }
 let LIGHTCV = null;
 function drawLightLayer(camX, camY) {
@@ -19848,7 +19916,9 @@ const BENCH_CFG = [
   ['Sin capa de luz y sombra', { light: 1 }],
   ['Sin tono de la zona (soft-light)', { grade: 1 }],
   ['Sin niebla y hierba delanteras', { fg: 1 }],
-  ['Sin realce de tono (copia lienzo)', { tone: 1 }],
+  ['Sin realce de tono', { tone: 1 }],
+  ['Realce de tono copiando la pantalla (antes)', { toneCopy: 1 }],   // (2026-12-04: toneLift sin leer la pantalla)
+  ['Luz de personajes leyendo la pantalla (antes)', { bgRead: 1 }],   // (2026-12-04: recPlayBg)
   ['Sin HUD', { hud: 1 }],
   ['Calidad baja (solo efectos)', {}, 2],
   ['Resolución media (efectos altos)', {}, 0, 1],
