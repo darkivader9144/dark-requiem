@@ -159,7 +159,7 @@ window.DR_I18N = (() => {
     'Vibración de pantalla': 'Screen shake', 'Intensidad de la vibración': 'Shake intensity', 'Vibración del mando': 'Controller rumble',
     'Guardia con una pulsación': 'Toggle guard', '(no hace falta mantenerla)': '(no need to hold it)',
     'Brillo': 'Brightness', 'Sube el brillo hasta que la cruz de la izquierda apenas se vea': 'Raise the brightness until the left cross is barely visible',
-    'Calidad': 'Quality', 'Automática · baja sola si el juego va lento': 'Automatic · lowers itself if the game runs slow', 'Alta · la imagen completa': 'High · the full picture',
+    'Calidad': 'Quality', 'Automática · quita efectos si el juego va lento': 'Automatic · drops effects if the game runs slow', 'Alta · la imagen completa': 'High · the full picture',
     'Media · sin luz en el borde de las figuras (en móvil, algo menos de resolución)': 'Medium · no light on figure edges (slightly lower resolution on mobile)',
     'Baja · figuras sin la luz de la escena (en móvil, menos resolución)': 'Low · figures without the scene lighting (lower resolution on mobile)',
     'Límite de fps': 'FPS limit', 'Sin límite · lo que dé la pantalla': 'No limit · whatever the screen allows', '60 fps': '60 fps', '30 fps · gasta menos batería': '30 fps · uses less battery', 'Mostrar fps': 'Show FPS', 'Medir rendimiento': 'Measure performance', 'Prueba de un minuto: mide qué parte del dibujo pesa más en este aparato. Mejor desde la pausa, dentro de un nivel.': 'One-minute test: measures which part of the rendering costs the most on this device. Best run from the pause menu, inside a level.',
@@ -9189,13 +9189,18 @@ function resize() {
   // (2026-12-02) QUAL se declara en 09-menus.js y resize() se llama ya al cargar este archivo. Con los scripts por separado,
   // «typeof QUAL» daba 'undefined'; en la versión publicada (un solo script, tools/publicar.ps1) QUAL aún no está inicializada
   // y «typeof» LANZA un error: el juego no arrancaba en el móvil (pantalla negra en itch.io). Por eso, try/catch
-  let qLevel = 0; try { qLevel = QUAL.level; } catch (e) { /* aún no existe: calidad inicial */ }
+  // (2026-12-04, «has bajado la resolución en el móvil… quiero buena resolución como en PC»): la resolución ya solo la
+  //  baja quien juega, eligiendo Media o Baja en Ajustes › Imagen (G.resQ, applyQuality en 09-menus.js). La calidad
+  //  automática quita efectos pero NO toca la resolución: en los informes del móvil, bajarla apenas ganaba fps (el coste
+  //  estaba en los saltos de la gráfica entre lienzos, ver REC en 07-dibujo.js) y la imagen se veía peor
+  const qLevel = G.resQ || 0;
   // (2026-12-02, «en el móvil se ve feo, quiero la misma que en PC») en calidad alta el móvil usa la MISMA resolución que el
   // PC (hasta 2 píxeles por punto). Solo si el móvil no aguanta los fps, la calidad automática la baja, sin pasar de 1,5
   // (2026-12-03, Android a ~35 fps: la gráfica del móvil no da para pintar a 2. «No quiero bajar demasiado la resolución,
   //  que se vea bien»: en calidad alta, 1,75 píxeles por punto CON todos los efectos —un 23 % menos de píxeles; en un
   //  móvil de 6", 656 líneas en vez de 750, cuesta notarlo—. A 1,5 se veía blando, por eso solo en media y baja)
-  const dpr = Math.min(window.devicePixelRatio || 1, COARSE ? [1.75, 1.6, 1.5][qLevel] || 1.5 : 2);
+  //  (2026-12-04: en calidad alta, otra vez 2, lo mismo que el PC)
+  const dpr = Math.min(window.devicePixelRatio || 1, COARSE ? [2, 1.75, 1.5][qLevel] || 1.5 : 2);
   // ventana oculta o minimizada: dimensiones 0 → se usan valores por defecto para no romper el horneado
   const iw = window.innerWidth || 1280, ih = window.innerHeight || 720;
   canvas.width = Math.max(320, Math.round(iw * dpr));
@@ -11119,7 +11124,7 @@ function lightAt(x, y) {
   if (typeof LIGHTS !== 'undefined') for (const l of LIGHTS) if (l.warm && Math.abs(l.x - x) < l.r) take(l.x, l.y, l.r * .85, .42 * l.k * clamp((l.r - 180) / 260, .3, 1));
   return best;
 }
-let LCV = null, HCV = null, MCV = null, HLC = null, SHC = null, FOE_RIM = false;   // FOE_RIM: drawEnemy está pintando un enemigo (filo por defecto)
+let FOE_RIM = false;   // FOE_RIM: drawEnemy está pintando un enemigo (filo por defecto)
 // LIENZOS AUXILIARES QUE NO PINTAN (2026-12-02, en el móvil: «al morir y reaparecer desaparecen el caballero y los
 // enemigos, aunque puedes moverte»). Al pasar el límite de memoria de los lienzos (Safari ≈384 MB; Chrome en Android
 // tiene el suyo) los lienzos NUEVOS se crean sin dar error pero no pintan nada. Junto a una luz (un farol, una vela, el
@@ -11157,17 +11162,30 @@ function prepScratch() {
     for (const a in s.anims) for (const f of s.anims[a].frames || []) if (f && f.cv) { if (f.cv.width > w) w = f.cv.width; if (f.cv.height > h) h = f.cv.height; }
   }
   if (!(w > 0 && h > 0)) return;
-  const L0 = LCV; LCV = scratch(LCV, w, h);
-  if (L0 && L0 !== LCV && L0.rim) { L0.rim[0].width = L0.rim[0].height = 1; L0.rim = null; }   // (el filo del lienzo anterior se suelta)
-  if (LCV) LCV.rim = scratch(LCV === L0 ? LCV.rim : null, w, h);
-  MCV = scratch(MCV, w, h); HCV = scratch(HCV, w, h); HLC = scratch(HLC, w, h); SHC = scratch(SHC, w, h);
+  LRIM = scratch(LRIM, w, h);
+  for (const k in RING) { const r = RING[k]; for (let i = 0; i < r.list.length; i++) r.list[i] = scratch(r.list[i], w, h); }
   for (let i = 0; i < RIMS.length; i++) RIMS[i] = scratch(RIMS[i], w, h);   // (filos que no caben en la caché, ver rimOf)
+}
+// VARIOS LIENZOS AUXILIARES POR CLASE (2026-12-04, «fps estables y buena resolución como en PC»). Los personajes se graban
+// y la capa se pinta de una vez al final (REC, en 07-dibujo.js): un lienzo auxiliar que ya se ha mandado pintar en la capa
+// no puede reescribirse antes de que la capa se pinte. Cada clase tiene unos cuantos que se turnan en el fotograma (el
+// caballero usa dos de luna; un jefe, otros dos); si se acaban, recBarrier pinta antes lo grabado (correcto, solo más lento).
+// (en total 15 lienzos del tamaño del fotograma más grande cargado: ~30 MB en los niveles con jefe, antes 9 y ~18 MB)
+const RING = { lcv: { list: [null, null] }, mcv: { list: [null, null, null, null] }, hlc: { list: [null, null] }, hcv: { list: [null, null] }, shc: { list: [null] } };
+let LRIM = null;   // (el filo de la luz de llamas se usa enseguida en el lienzo de la figura: basta uno)
+function ringScratch(name, w, h) {
+  const r = RING[name];
+  if (r.f !== REC.f) { r.f = REC.f; r.i = 0; }
+  const k = r.i++ % r.list.length;
+  const s = r.list[k] = scratch(r.list[k], w, h);
+  if (s) recBarrier(s[0]);
+  return s;
 }
 // luz de impacto de un fotograma: copia del propio dibujo apenas calentada, que drawFrame SUMA encima un instante
 // (aclara conservando el modelado). Sustituye a DRForge.white, un relleno salmón→rojo al 85 % que, durante ~12
 // fotogramas, dejaba al enemigo como una figura plana de plástico. (2026-11-24; en un lienzo compartido desde el 2026-12-02)
 function hitCopy(fr) {
-  const w = fr.cv.width, h = fr.cv.height; HLC = scratch(HLC, w, h); if (!HLC) return null;
+  const w = fr.cv.width, h = fr.cv.height, HLC = ringScratch('hlc', w, h); if (!HLC) return null;
   const g = HLC[1]; g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w, h); g.drawImage(fr.cv, 0, 0);
   g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,222,190,.34)'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
   return HLC[0];
@@ -11211,13 +11229,14 @@ function drawFrame(fr, x, y, dir, o) {
   const frims = FL && FOE_RIM && !SKIP.rimc ? FLR.map(([d], i) => rimOf(fr, -fside * d, d * .55, '#ffb478', i)) : null;
   const fok = !!(frims && frims[0] && frims[1]);
   const flameGrad = (g, x0) => { const right = fside > 0, gr = g.createLinearGradient(x0 + (right ? w : 0), 0, x0 + (right ? w * .35 : w * .65), 0); gr.addColorStop(0, `rgba(255,150,70,${FL.a * .32})`); gr.addColorStop(1, 'rgba(255,150,70,0)'); return gr; };
+  let LCV;
   if (FL && fok && !SKIP.ldirect && ACTON && !(fx && fx.amp > .05) && ctx.globalCompositeOperation === 'source-over' && layerFree(ctx, -fr.ax, -fr.ay, w, h)) {
     const ga = ctx.globalAlpha;
     blit(fr.cv);
     ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = 1; ctx.fillStyle = flameGrad(ctx, -fr.ax); ctx.fillRect(-fr.ax, -fr.ay, w, h);
     FLR.forEach(([, k], i) => { ctx.globalAlpha = Math.min(.85, FL.a * k); ctx.drawImage(frims[i], 0, 0, w, h, -fr.ax, -fr.ay, w, h); });
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = ga;
-  } else if (FL && (LCV = scratch(LCV, w, h)) && (fok || (LCV.rim = scratch(LCV.rim, w, h)))) {   // se ilumina una copia del fotograma (no la escena entera)
+  } else if (FL && (LCV = ringScratch('lcv', w, h)) && (fok || (LRIM = scratch(LRIM, w, h)))) {   // se ilumina una copia del fotograma (no la escena entera)
     const lg = LCV[1], a = FL.a, sx = fside;
     lg.globalCompositeOperation = 'source-over'; lg.globalAlpha = 1; lg.clearRect(0, 0, w, h); lg.drawImage(fr.cv, 0, 0);
     lg.globalCompositeOperation = 'source-atop'; lg.fillStyle = flameGrad(lg, 0); lg.fillRect(0, 0, w, h);
@@ -11226,11 +11245,11 @@ function drawFrame(fr, x, y, dir, o) {
     FLR.forEach(([d, k], i) => {
       let rim = fok ? frims[i] : null;
       if (!rim) {
-        const rg = LCV.rim[1];
+        const rg = LRIM[1];
         rg.globalCompositeOperation = 'source-over'; rg.clearRect(0, 0, w, h); rg.drawImage(fr.cv, 0, 0);
         rg.globalCompositeOperation = 'destination-out'; rg.drawImage(fr.cv, -sx * d, d * .55);
         rg.globalCompositeOperation = 'source-in'; rg.fillStyle = '#ffb478'; rg.fillRect(0, 0, w, h);
-        rim = LCV.rim[0];
+        rim = LRIM[0];
       }
       lg.globalCompositeOperation = 'source-atop'; lg.globalAlpha = Math.min(.85, a * k); lg.drawImage(rim, 0, 0, w, h, 0, 0, w, h);
     });
@@ -11268,11 +11287,12 @@ function drawFrame(fr, x, y, dir, o) {
       ctx.globalAlpha = a0 * Math.min(.9, moon * k); blit(rim);
     }
     ctx.globalAlpha = a0;
-  } else if (moon > .02 && (MCV = scratch(MCV, w, h))) {
-    const mg = MCV[1], a0 = ctx.globalAlpha;
+  } else if (moon > .02) {
+    const a0 = ctx.globalAlpha;
     // (2026-12-01: la banda ancha .45 → .15; con ella el filo se leía como un contorno claro alrededor del jefe: pegatina)
     for (const [d, k] of thin ? [[2.5 * R, 1]] : [[2.5 * R, 1], [6 * R, .15]]) {
-      mg.globalCompositeOperation = 'source-over'; mg.globalAlpha = 1; mg.clearRect(0, 0, w, h); mg.drawImage(fr.cv, 0, 0);
+      const MCV = ringScratch('mcv', w, h); if (!MCV) break;   // (cada pasada en su lienzo: la capa se pinta al final)
+      const mg = MCV[1]; mg.globalCompositeOperation = 'source-over'; mg.globalAlpha = 1; mg.clearRect(0, 0, w, h); mg.drawImage(fr.cv, 0, 0);
       mg.globalCompositeOperation = 'destination-out'; mg.drawImage(fr.cv, d * .45, d);   // (hacia abajo y hacia delante: queda el filo de arriba y de la espalda)
       mg.globalCompositeOperation = 'source-in'; mg.fillStyle = moonC; mg.fillRect(0, 0, w, h);
       ctx.globalAlpha = a0 * Math.min(.9, moon * k); blit(MCV[0]);
@@ -11287,7 +11307,8 @@ function drawFrame(fr, x, y, dir, o) {
   if (src) {
     const k = Math.pow(clamp(o.hit, 0, 1), 2.2);
     let img = src;
-    if (o.hitSide && (HCV = scratch(HCV, w, h))) {
+    let HCV;
+    if (o.hitSide && (HCV = ringScratch('hcv', w, h))) {
       const hg = HCV[1], right = o.hitSide * dir > 0, gr = hg.createLinearGradient(right ? w : 0, 0, right ? 0 : w, 0);
       hg.globalCompositeOperation = 'source-over'; hg.clearRect(0, 0, w, h); hg.drawImage(src, 0, 0);
       gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,.4)');
@@ -11330,7 +11351,7 @@ function rimOf(fr, ox, oy, col, slot) {   // filo: la figura menos ella misma de
   let c, g;
   const keep = RIMPX + px <= RIM_MAX;
   if (keep) { [c, g] = mk(w, h); if (!g) return null; }
-  else { const s = RIMS[slot || 0] = scratch(RIMS[slot || 0], w, h); if (!s) return null; [c, g] = s; g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w, h); }
+  else { const s = RIMS[slot || 0] = scratch(RIMS[slot || 0], w, h); if (!s) return null; recBarrier(s[0]); [c, g] = s; g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w, h); }
   g.drawImage(fr.cv, 0, 0);
   g.globalCompositeOperation = 'destination-out'; g.drawImage(fr.cv, ox, oy);
   g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
@@ -11342,7 +11363,7 @@ function rimOf(fr, ox, oy, col, slot) {   // filo: la figura menos ella misma de
 function rimForget() { for (const e of RIMLRU.keys()) e.c.width = e.c.height = 1; RIMLRU.clear(); RIMPX = 0; RIMC = new WeakMap(); }
 // silueta oscura de un fotograma (para apagar la figura sin oscurecer la escena); se guarda en el propio fotograma
 function shadeOf(fr) {   // silueta oscura del fotograma (agonía de un jefe), en un lienzo compartido (2026-12-02)
-  const w = fr.cv.width, h = fr.cv.height; SHC = scratch(SHC, w, h); if (!SHC) return null;
+  const w = fr.cv.width, h = fr.cv.height, SHC = ringScratch('shc', w, h); if (!SHC) return null;
   const g = SHC[1]; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); g.drawImage(fr.cv, 0, 0);
   g.globalCompositeOperation = 'source-in'; g.fillStyle = '#06040a'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
   return SHC[0];
@@ -17009,6 +17030,69 @@ const MAINCTX = ctx;
 let ACT = null, ACTS = null, ACTON = false;
 const ACT_LATE = [];   // lo que va encima sin integrar (barras de vida de los enemigos)
 const INTEG = { tint: .3, haze: .13, wrap: .5 };
+// GRABADORA DE LOS PERSONAJES (2026-12-04, «sigue con caídas de fps… quiero fps estables y buena resolución como en PC»).
+// En los informes del móvil, sin personajes iban 60 fps fijos y bajar la resolución apenas ganaba nada: el coste no
+// eran los píxeles sino los SALTOS de la gráfica entre lienzos. Cada figura junto a una llama (el caballero, los
+// personajes) y cada filo de luna del caballero se compone en un lienzo auxiliar pequeño y se vuelca en la capa; en la
+// gráfica de un móvil, cada vez que se deja la capa (pantalla completa) para pintar otro lienzo y se vuelve, hay que
+// guardarla entera en memoria y volver a cargarla: ~18 veces por fotograma solo en los personajes (y lo mismo con el
+// decorado, por las sombras de contacto). Ahora, mientras se dibujan los personajes, lo que va a la capa y al decorado
+// se GRABA (las mismas órdenes, en el mismo orden) y los lienzos auxiliares se pintan en el momento; al acabar, se pinta
+// la capa de una vez y luego el decorado. El resultado es el mismo dibujo; solo cambia el orden en que trabaja la gráfica.
+// · El estado (transformación, alfa, modo, estilos, trazados) lo lleva un contexto «espejo» de 1×1 que nunca pinta: así
+//   leer ctx.globalAlpha o ctx.getTransform() durante la grabación da lo mismo que en el lienzo de verdad.
+// · Un lienzo auxiliar grabado no puede reescribirse antes de pintar lo grabado: los hay de sobra (ringScratch, en
+//   03-controles.js) y, si se acaban, recBarrier pinta lo grabado hasta ahí antes de reescribirlo.
+// · SKIP.rec (Medir rendimiento) lo apaga para comparar.
+const REC_DRAW = ['drawImage', 'fillRect', 'strokeRect', 'clearRect', 'fill', 'stroke', 'fillText', 'strokeText', 'putImageData'];
+const REC_STATE = ['save', 'restore', 'translate', 'scale', 'rotate', 'transform', 'setTransform', 'resetTransform', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'arcTo', 'ellipse', 'rect', 'roundRect', 'clip', 'setLineDash'];
+const REC_ASK = ['getTransform', 'createLinearGradient', 'createRadialGradient', 'createConicGradient', 'createPattern', 'measureText', 'getLineDash', 'isPointInPath'];
+const REC_PROPS = ['globalAlpha', 'globalCompositeOperation', 'fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'lineDashOffset', 'font', 'textAlign', 'textBaseline', 'direction', 'shadowBlur', 'shadowColor', 'shadowOffsetX', 'shadowOffsetY', 'imageSmoothingEnabled', 'imageSmoothingQuality', 'filter'];
+const REC = { on: false, f: 0, act: null, main: null, src: new Set(), g: null, clear: null, playing: false };
+function recMake() {
+  const vc = document.createElement('canvas'); vc.width = vc.height = 1;
+  const val = vc.getContext('2d', { willReadFrequently: true }), ops = [], r = { ops, val, vc };
+  const P2 = CanvasRenderingContext2D.prototype;
+  for (const m of REC_DRAW) r[m] = function (...a) { if (m === 'drawImage' && a[0] instanceof HTMLCanvasElement) REC.src.add(a[0]); ops.push(m, a); };
+  for (const m of REC_STATE) if (P2[m]) r[m] = function (...a) { val[m](...a); ops.push(m, a); };
+  for (const m of REC_ASK) if (P2[m]) r[m] = function (...a) { return val[m](...a); };
+  for (const p of REC_PROPS) if (p in val) Object.defineProperty(r, p, { get() { return val[p]; }, set(v) { val[p] = v; ops.push('=', [p, v]); } });
+  return r;
+}
+function recSync(r, g) {   // el espejo empieza con el estado del lienzo real (sin pila de save ni recorte)
+  const v = r.val; r.vc.width = 1; r.ops.length = 0;
+  for (const p of REC_PROPS) if (p in v) { try { v[p] = g[p]; } catch (e) { /* propiedad no admitida */ } }
+  v.setTransform(g.getTransform());
+}
+function recPlay(r, g) {
+  const o = r.ops; if (!o.length) return;
+  REC.playing = true;
+  try { for (let i = 0; i < o.length; i += 2) { const m = o[i], a = o[i + 1]; if (m === '=') g[a[0]] = a[1]; else g[m](...a); } }
+  finally { o.length = 0; REC.playing = false; }
+}
+function recFlushAct() {   // la capa: primero se borra lo del fotograma anterior, luego lo grabado
+  if (REC.clear) { const c = REC.clear; REC.clear = null; c(); }
+  if (REC.g) recPlay(REC.act, REC.g);
+}
+function recBarrier(c) {   // un lienzo auxiliar va a reescribirse: si hay órdenes grabadas que lo usan, se pintan ya
+  if (!REC.on || !REC.src.has(c)) return;
+  recFlushAct(); recPlay(REC.main, MAINCTX); REC.src.clear();
+}
+// El decorado también se graba durante casi todo el fotograma (draw): así el baño de las llamas y la capa de luz, que se
+// preparan en lienzos pequeños a mitad del dibujo, se pintan antes y el decorado sale de un tirón. Se pinta lo grabado
+// justo antes de leerlo (beginActors) y al llegar a la capa de luz (recMainStop); de ahí en adelante, directo.
+function recFrameStart() {
+  if (!REC.act) { REC.act = recMake(); REC.main = recMake(); trackActLayer(REC.act); }
+  REC.f++; REC.src.clear(); REC.g = null; REC.clear = null; REC.act.ops.length = 0; REC.main.ops.length = 0; REC.playing = false;
+  ctx = MAINCTX; REC.on = false;
+  if (SKIP.rec) return;
+  recSync(REC.main, MAINCTX); REC.on = true; ctx = REC.main;
+}
+function recMainStop() {
+  if (!REC.on) return;
+  REC.on = false; REC.g = null; ctx = MAINCTX;
+  recPlay(REC.main, MAINCTX); REC.src.clear();
+}
 // (2026-12-02) los lienzos de la capa se comprueban al crearlos: en el móvil, con la memoria de lienzos agotada, salían
 // «muertos» y los personajes se volcaban vacíos (invisibles). Si no pintan, los personajes van directos al decorado y se
 // vuelve a intentar al cabo de unos segundos (canvasWorks y scratchBadT, en 03-controles.js)
@@ -17050,7 +17134,10 @@ function aboxCommit(g, b, padPx) {   // lo dibujado ocupa b (más su sombra o su
 }
 const aboxNew = () => ({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
 function trackActLayer(g) {
-  const P2 = CanvasRenderingContext2D.prototype, on = () => ACTON && !ABOX.full;
+  // (2026-12-04: se aplica al lienzo real y a la grabadora, REC; cada uno llama a sus propias funciones originales. Al
+  //  pintar lo grabado no se vuelve a apuntar: ya se apuntó al grabarlo)
+  const P2 = {}, on = () => ACTON && !ABOX.full && !REC.playing;
+  for (const m of ['drawImage', 'fillRect', 'strokeRect', 'beginPath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'arcTo', 'ellipse', 'rect', 'roundRect', 'fill', 'stroke', 'fillText', 'strokeText', 'putImageData']) P2[m] = g[m];
   const rect = (x, y, w, h) => aboxPts(g, aboxNew(), [x, y, x + w, y, x, y + h, x + w, y + h]);
   const lw = () => (g.lineWidth || 1) * .5 * Math.hypot(g.getTransform().a, g.getTransform().b) + 2;
   g.drawImage = function (img, ...a) {
@@ -17066,7 +17153,7 @@ function trackActLayer(g) {
   g.strokeRect = function (x, y, w, h) { if (on()) aboxCommit(g, rect(x, y, w, h), lw()); return P2.strokeRect.call(g, x, y, w, h); };
   // trazados: cada punto se apunta con la transformación del momento
   const pathPts = (pts, r) => { if (on()) ABP = aboxPts(g, ABP || aboxNew(), pts, r); };
-  g.beginPath = function () { ABP = null; return P2.beginPath.call(g); };
+  g.beginPath = function () { if (!REC.playing) ABP = null; return P2.beginPath.call(g); };
   g.moveTo = function (x, y) { pathPts([x, y]); return P2.moveTo.call(g, x, y); };
   g.lineTo = function (x, y) { pathPts([x, y]); return P2.lineTo.call(g, x, y); };
   g.quadraticCurveTo = function (a, b, x, y) { pathPts([a, b, x, y]); return P2.quadraticCurveTo.call(g, a, b, x, y); };
@@ -17081,6 +17168,7 @@ function trackActLayer(g) {
   for (const m of ['fillText', 'strokeText', 'putImageData']) g[m] = function (...a) { if (on()) ABOX.full = true; return P2[m].apply(g, a); };
 }
 function beginActors() {
+  const rec = REC.on;   // (sin capa, los personajes van al decorado, que se sigue grabando)
   if (QUAL.level >= 2 || SKIP.layer) return;   // calidad baja (automática): los personajes van directos al decorado
   if (performance.now() - ACT_BAD < 5000) return;
   const cw = canvas.width, chh = canvas.height, q = 4, sw = Math.ceil(cw / q), sh = Math.ceil(chh / q);
@@ -17098,20 +17186,26 @@ function beginActors() {
   }
   // el decorado ya pintado, reducido: a 1/4 para la luz envolvente y muy desenfocado para el color ambiente
   const S = ACTS, b = S.bg[1], e0 = S.env0[1], e = S.env[1];
+  if (rec) recPlay(REC.main, MAINCTX);   // (lo grabado del decorado se pinta antes de leerlo)
   b.globalCompositeOperation = 'copy'; b.imageSmoothingQuality = 'high'; b.drawImage(canvas, 0, 0, cw, chh, 0, 0, sw, sh);
   e0.globalCompositeOperation = 'copy'; e0.drawImage(S.bg[0], 0, 0, sw, sh, 0, 0, S.env0[0].width, S.env0[0].height);
   e.globalCompositeOperation = 'copy'; e.drawImage(S.env0[0], 0, 0, S.env0[0].width, S.env0[0].height, 0, 0, S.ew, S.eh);
   const g = ACT[0][1];
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
   // (solo se borra lo que quedó pintado en el fotograma anterior: fuera de esos recuadros la capa ya está vacía)
-  if (!ACT_DIRTY) g.clearRect(0, 0, cw, chh); else for (const r of ACT_DIRTY) g.clearRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+  // (con la grabadora, el borrado va justo antes de pintar lo grabado: la capa se trabaja de una sola vez)
+  const dirty = ACT_DIRTY, clearLayer = () => { const m = g.getTransform(); g.setTransform(1, 0, 0, 1, 0, 0); if (!dirty) g.clearRect(0, 0, cw, chh); else for (const r of dirty) g.clearRect(r[0], r[1], r[2] - r[0], r[3] - r[1]); g.setTransform(m); };
   ACT_DIRTY = null;   // (endActors apunta lo que se pinte ahora; si no llegara a hacerlo, la próxima vez se borra entera)
   g.setTransform(MAINCTX.getTransform()); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = SKIP.smooth ? 'medium' : 'high';
-  aboxReset(); ctx = g; ACTON = true;
+  aboxReset();
+  if (rec) { recSync(REC.act, g); REC.g = g; REC.clear = clearLayer; ctx = REC.act; } else { clearLayer(); ctx = g; }
+  ACTON = true;
 }
 function endActors() {
   if (!ACTON) return;
-  ctx = MAINCTX; ACTON = false;
+  const rec = REC.on;
+  ctx = rec ? REC.main : MAINCTX; ACTON = false;   // (el volcado y lo que va encima, al decorado grabado)
+  if (rec) { recFlushAct(); REC.g = null; }   // la capa de personajes, de una vez
   const cw = canvas.width, chh = canvas.height, S = ACTS, [L, g] = ACT[0], [M, gm] = ACT[1];
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
   // recuadros de lo dibujado (con margen y en múltiplos de 4: la rejilla de las capas reducidas); nada → nada que volcar
@@ -17139,24 +17233,26 @@ function endActors() {
   }
   // (cada paso se hace en todos los recuadros antes del siguiente: así la capa no se lee y se escribe a la vez, que en la
   //  tarjeta gráfica obligaría a copiarla entera)
-  // silueta exacta (para recortar después del tinte)
+  // (2026-12-04) la integración se hace sobre una COPIA de la capa (gm) y la capa queda como silueta exacta para recortar:
+  // son las mismas operaciones sobre los mismos píxeles, pero así la capa no se vuelve a abrir para pintarla otra vez (en
+  // la gráfica de un móvil, volver a un lienzo de pantalla completa ya pintado obliga a recargarlo entero)
   gm.setTransform(1, 0, 0, 1, 0, 0); gm.globalCompositeOperation = 'copy';
-  for (const b of regions) { if (part) clipTo(gm, b); gm.drawImage(L, 0, 0); if (part) gm.restore(); }
   // 1 · color ambiente y 2 · aire (2026-11-30: en el combate contra un jefe, la mitad: el tinte del fondo dejaba al Señor
   //  de la Noche violeta sobre violeta y casi transparente)
   const duel = ARENA.active && BOSS && BOSS.state !== 'dead' ? .5 : 1;
   for (const b of regions) {
-    if (part) clipTo(g, b);
-    g.globalCompositeOperation = 'color'; g.globalAlpha = INTEG.tint * duel; g.drawImage(S.env[0], 0, 0, S.ew, S.eh, 0, 0, cw, chh);
-    g.globalCompositeOperation = 'destination-in'; g.globalAlpha = 1; g.drawImage(M, 0, 0);
-    g.globalCompositeOperation = 'source-atop'; g.globalAlpha = INTEG.haze * duel; g.drawImage(S.env[0], 0, 0, S.ew, S.eh, 0, 0, cw, chh);
+    if (part) clipTo(gm, b);
+    gm.globalCompositeOperation = 'copy'; gm.globalAlpha = 1; gm.drawImage(L, 0, 0);
+    gm.globalCompositeOperation = 'color'; gm.globalAlpha = INTEG.tint * duel; gm.drawImage(S.env[0], 0, 0, S.ew, S.eh, 0, 0, cw, chh);
+    gm.globalCompositeOperation = 'destination-in'; gm.globalAlpha = 1; gm.drawImage(L, 0, 0);
+    gm.globalCompositeOperation = 'source-atop'; gm.globalAlpha = INTEG.haze * duel; gm.drawImage(S.env[0], 0, 0, S.ew, S.eh, 0, 0, cw, chh);
     // 3 · luz envolvente por el borde
-    if (wrap) { g.globalAlpha = INTEG.wrap; g.drawImage(S.w[0], 0, 0, S.sw, S.sh, 0, 0, cw, chh); }
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    if (part) g.restore();
+    if (wrap) { gm.globalAlpha = INTEG.wrap; gm.drawImage(S.w[0], 0, 0, S.sw, S.sh, 0, 0, cw, chh); }
+    gm.globalCompositeOperation = 'source-over'; gm.globalAlpha = 1;
+    if (part) gm.restore();
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  for (const b of regions) ctx.drawImage(L, b[0], b[1], b[2] - b[0], b[3] - b[1], b[0], b[1], b[2] - b[0], b[3] - b[1]);
+  for (const b of regions) ctx.drawImage(M, b[0], b[1], b[2] - b[0], b[3] - b[1], b[0], b[1], b[2] - b[0], b[3] - b[1]);
   ctx.restore();
   ACT_DIRTY = boxes;   // (lo que hay que borrar al empezar el siguiente; null = todo)
   late();
@@ -17180,7 +17276,7 @@ function actBoxes(cw, chh) {
   return B;
 }
 // fuera de la capa de personajes (sombras de contacto, barras): se pinta en el decorado con la misma transformación
-function onMain(fn) { if (!ACTON) return fn(); const c0 = ctx; ctx = MAINCTX; ctx.save(); ctx.setTransform(c0.getTransform()); try { fn(); } finally { ctx.restore(); ctx = c0; } }
+function onMain(fn) { if (!ACTON) return fn(); const c0 = ctx; ctx = REC.on ? REC.main : MAINCTX; ctx.save(); ctx.setTransform(c0.getTransform()); try { fn(); } finally { ctx.restore(); ctx = c0; } }
 function shadowAt(x, y, w, k0, hz) {
   const sup = supportBelow(x, y - 4);
   if (sup === null || sup < y - 6) return;
@@ -17291,6 +17387,7 @@ function drawLightLayer(camX, camY) {
     g.fillStyle = gr; g.fillRect(sx - R, sy - R, R * 2, R * 2);
   }
   g.globalCompositeOperation = 'source-over';
+  recMainStop();   // (2026-12-04: la capa de luz ya está hecha; ahora se pinta de un tirón todo lo grabado del decorado)
   ctx.save(); ctx.setTransform(scale, 0, 0, scale, offX, offY); ctx.imageSmoothingEnabled = true; ctx.drawImage(c, 0, 0, lw, lh, 0, 0, W, H);
   ctx.restore();
 }
@@ -17892,6 +17989,7 @@ function touchVeil(camX, camY) {
 // cuesta en el aparato. En el juego normal SKIP está vacío y todo se pinta.
 const SKIP = {};
 function draw() {
+  recFrameStart();   // (el decorado se graba hasta la capa de luz: ver REC)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(scale, 0, 0, scale, offX, offY);
@@ -17942,6 +18040,7 @@ function draw() {
   if (!SKIP.front) { drawTraps(camX, true);   // péndulos por delante de los personajes
   drawSceneFront(camX); }
   if (!SKIP.light) drawLightLayer(camX, camY - sy); lightDone = true;   // sombra fuera del alcance de las luces (los proyectiles y chispas van encima, con su brillo)
+  recMainStop();   // (si no había capa de luz: lo grabado del decorado se pinta aquí; de aquí en adelante, directo)
   if (!SKIP.veils) drawVeils(camX);
   if (!SKIP.fx) {
   drawCompass();   // Brújula del peregrino (amuleto)
@@ -19286,13 +19385,14 @@ const qualManual = () => SET.quality != null && SET.quality !== 'auto';
 function applyQuality() {   // al arrancar y al cambiar el ajuste (también la resolución del lienzo en pantallas táctiles)
   const want = qualManual() ? clamp(Math.round(+SET.quality) || 0, 0, 2) : 0;
   QUAL.slow = 0; QUAL.ema = Math.max(16.7, fpsCapMs());
-  if (QUAL.level !== want) { QUAL.level = want; resize(); }
+  const res = qualManual() ? want : 0;   // (la resolución solo la baja el ajuste elegido a mano: ver resize en 01-nucleo.js)
+  if (QUAL.level !== want || (G.resQ || 0) !== res) { QUAL.level = want; G.resQ = res; resize(); }
 }
 function autoQuality(ms) {
   if (!(ms > 0) || ms > 250 || QUAL.level >= 2 || qualManual()) return;
   QUAL.ema += (ms - QUAL.ema) * .05;
   QUAL.slow = QUAL.ema > Math.max(24, fpsCapMs() * 1.35) ? QUAL.slow + ms : 0;
-  if (QUAL.slow > (COARSE ? 2500 : 4000)) { QUAL.level++; QUAL.slow = 0; QUAL.ema = Math.max(16.7, fpsCapMs()); perfTag('calidad → ' + QUAL.level); PERF.qdrop.push(Math.round(performance.now() / 1000)); console.info('[DARK REQUIEM] calidad automática →', QUAL.level); if (COARSE) resize(); }
+  if (QUAL.slow > (COARSE ? 2500 : 4000)) { QUAL.level++; QUAL.slow = 0; QUAL.ema = Math.max(16.7, fpsCapMs()); perfTag('calidad → ' + QUAL.level); PERF.qdrop.push(Math.round(performance.now() / 1000)); console.info('[DARK REQUIEM] calidad automática →', QUAL.level); }   // (2026-12-04: sin tocar la resolución)
 }
 // contador de fps (Ajustes › Imagen › Mostrar fps): abajo en el centro, dentro de la zona segura
 function drawFpsCounter() {
@@ -19547,6 +19647,7 @@ const BENCH_CFG = [
   ['Sin decorado (suelo, torres, cosas)', { world: 1 }],
   ['Sin baño de luz de las llamas', { bath: 1 }],
   ['Sin personajes (todo su bloque)', { actors: 1 }],
+  ['Personajes sin grabar, como antes', { rec: 1 }],   // (2026-12-04: REC en 07-dibujo.js)
   ['Sin capa de integración', { layer: 1 }],
   ['Integración en un solo recuadro (antes)', { cluster: 1 }],
   ['Sin filos de luna', { rim: 1 }],
@@ -19596,7 +19697,7 @@ function benchFrames(i, n) {
   });
 }
 const benchStats = a => { const s = [...a].sort((x, y) => x - y), m = a.reduce((x, y) => x + y, 0) / (a.length || 1); return { mean: m, med: s[s.length >> 1] || 0, p90: s[Math.floor(s.length * .9)] || 0, max: s[s.length - 1] || 0 }; };
-function benchRes(r) { const q = QUAL.level; QUAL.level = r; resize(); QUAL.level = q; }
+function benchRes(r) { const q = G.resQ; G.resQ = r; resize(); G.resQ = q; }   // (la resolución va con G.resQ: 01-nucleo.js)
 async function runBench() {
   if (BENCH.on || (G.state !== 'paused' && G.state !== 'title')) return;
   const from = G.state, q0 = QUAL.level, body = document.body, wasPlaying = body.classList.contains('playing');
