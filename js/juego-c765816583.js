@@ -162,7 +162,7 @@ window.DR_I18N = (() => {
     'Calidad': 'Quality', 'Automática · quita efectos si el juego va lento': 'Automatic · drops effects if the game runs slow', 'Alta · la imagen completa': 'High · the full picture',
     'Media · sin luz en el borde de las figuras (en móvil, algo menos de resolución)': 'Medium · no light on figure edges (slightly lower resolution on mobile)',
     'Baja · figuras sin la luz de la escena (en móvil, menos resolución)': 'Low · figures without the scene lighting (lower resolution on mobile)',
-    'Límite de fps': 'FPS limit', 'Sin límite · lo que dé la pantalla': 'No limit · whatever the screen allows', '60 fps': '60 fps', '30 fps · gasta menos batería': '30 fps · uses less battery', 'Mostrar fps': 'Show FPS', 'Medir rendimiento': 'Measure performance', 'Prueba de un minuto: mide qué parte del dibujo pesa más en este aparato. Mejor desde la pausa, dentro de un nivel.': 'One-minute test: measures which part of the rendering costs the most on this device. Best run from the pause menu, inside a level.',
+    'Límite de fps': 'FPS limit', 'Automático · 60, o 30 fijos si el aparato no llega': 'Automatic · 60, or a steady 30 if the device cannot keep up', 'Sin límite · lo que dé la pantalla': 'No limit · whatever the screen allows', '60 fps': '60 fps', '30 fps · gasta menos batería': '30 fps · uses less battery', 'Mostrar fps': 'Show FPS', 'Medir rendimiento': 'Measure performance', 'Prueba de un minuto: mide qué parte del dibujo pesa más en este aparato. Mejor desde la pausa, dentro de un nivel.': 'One-minute test: measures which part of the rendering costs the most on this device. Best run from the pause menu, inside a level.',
     'Tamaño del HUD': 'HUD size', 'Tamaño de los botones táctiles': 'Touch button size', 'Opacidad de los botones táctiles': 'Touch button opacity',
     'Ayuda de controles': 'Control hints', 'Modo Pesadilla': 'Nightmare Mode', '(se desbloquea al completar el juego)': '(unlocked by finishing the game)', '(enemigos más duros)': '(tougher enemies)',
     'Controles': 'Controls', 'Izquierda': 'Left', 'Derecha': 'Right', 'Arriba / escalera': 'Up / ladder', 'Abajo / escalera': 'Down / ladder', 'Correr': 'Run',
@@ -9088,7 +9088,10 @@ const FONT = '"Grenze Gotisch","Pirata One","Old English Text MT",Georgia,serif'
 const READ_FONT = '"Cormorant Garamond",Georgia,serif', KEY_FONT = '"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif';
 let LV = window.LEVEL1, WORLD_W = LV.width, LEVEL_N = 1;   // nivel en curso (se cambia en loadLevel)
 const canvas = document.getElementById('game');
-let ctx = canvas.getContext('2d');   // (let: los personajes se pintan un momento en su propia capa, ver beginActors en 07-dibujo.js)
+// (2026-12-04, fps en el móvil) lienzo OPACO: cada fotograma se pinta entero (empieza con un relleno negro), así que la
+// transparencia no servía de nada, pero obligaba al navegador a mezclar el lienzo con la página en cada fotograma (una
+// pasada más a pantalla completa en la gráfica del móvil). Misma imagen. (?transparente: como antes, para comparar)
+let ctx = canvas.getContext('2d', /[?&]transparente\b/.test(location.search) ? undefined : { alpha: false });   // (let: los personajes se pintan un momento en su propia capa, ver beginActors en 07-dibujo.js)
 const AU = window.DRAudio;
 // Persistencia local (ajustes, progreso, récords). Si el navegador la bloquea, el juego funciona igual.
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -19421,7 +19424,7 @@ function setupUI() {
   bind('#set-guardtoggle', 'guardToggle');
   // RENDIMIENTO (2026-12-03): calidad fija o automática, límite de fps y contador
   const qsel = $('#set-quality'); if (qsel) { qsel.value = qualManual() ? String(SET.quality) : 'auto'; qsel.onchange = () => { SET.quality = qsel.value; applyQuality(); applySettings(); }; }
-  const fsel = $('#set-fpscap'); if (fsel) { fsel.value = String(+SET.fpsCap || 0); fsel.onchange = () => { SET.fpsCap = +fsel.value; fpsNext = 0; applyQuality(); applySettings(); }; }
+  const fsel = $('#set-fpscap'); if (fsel) { fsel.value = SET.fpsCap == null || SET.fpsCap === 'auto' ? 'auto' : String(+SET.fpsCap || 0); fsel.onchange = () => { SET.fpsCap = fsel.value === 'auto' ? null : +fsel.value; PACE.lock = PACE.probe = false; PACE.win = 0; fpsNext = 0; applyQuality(); applySettings(); }; }
   bind('#set-showfps', 'showFps');
   applyQuality();
   // reasignación: la siguiente tecla pulsada sustituye a la de la acción elegida (Esc cancela)
@@ -19470,9 +19473,44 @@ let last = 0;
 // en pantallas de 90 Hz el ritmo medio es el pedido. El contador cuenta los fotogramas pintados de verdad.
 let fpsNext = 0;
 const FPSC = { n: 0, t0: 0, v: 0 };
-const fpsCapMs = () => { const c = +SET.fpsCap || 0; return c > 0 ? 1000 / c : 0; };
+// RITMO AUTOMÁTICO (2026-12-04, «bien de fps… fluido»). En los informes del móvil el juego iba a 33–43 fps: unos
+// fotogramas duraban una marca de la pantalla (16,7 ms) y otros dos (33,3), a saltos, y ese vaivén es lo que se ve como
+// tirones aunque la media sea 40. Con «Automático» (lo normal): si en partida más de 1 de cada 4 fotogramas pierde su
+// marca durante 2 s, el juego se fija a la MITAD de la frecuencia de la pantalla (30 en una de 60 Hz, 60 en una de 120):
+// todos los fotogramas iguales, con todos los gráficos. Cada cierto tiempo (20 s, luego 40, 80… hasta 160) prueba 2 s
+// sin fijar y, si ya llega, se queda a pleno ritmo. Nunca se fija con el límite elegido a mano.
+const PACE = { auto: true, lock: false, lockMs: 0, vs: 16.7, vsMin: 1e9, vsT: 0, win: 0, n: 0, miss: 0, probe: false, next: 0, back: 20000, locks: 0 };
+const fpsCapMs = () => { const c = +SET.fpsCap || 0; return c > 0 ? 1000 / c : PACE.lock ? PACE.lockMs : 0; };
+function paceRaw(now) {   // cada marca de la pantalla (también las que se saltan): estima cuánto dura una
+  const d = now - (paceRaw.p || now); paceRaw.p = now;
+  if (d > 4 && d < 60) PACE.vsMin = Math.min(PACE.vsMin, d);
+  if (now - PACE.vsT > 2000) { if (PACE.vsMin < 1e9) PACE.vs = PACE.vsMin; PACE.vsMin = 1e9; PACE.vsT = now; }
+}
+function paceFrame(now, ms) {   // un fotograma pintado en partida, ms desde el anterior pintado
+  PACE.auto = SET.fpsCap == null || SET.fpsCap === 'auto';
+  if (!PACE.auto) { if (PACE.lock) { PACE.lock = false; fpsNext = 0; } return; }
+  if (!(ms > 0) || ms > 250 || now < QUAL.grace) return;
+  const vs = clamp(PACE.vs, 4, 16.7), lockMs = vs * 2;   // (si nunca llega a una marca, la medida de la pantalla saldría larga: como mucho se fija a 30)
+  if (PACE.lock && !PACE.probe) {
+    if (now >= PACE.next) { PACE.probe = true; PACE.lock = false; PACE.win = now; PACE.n = PACE.miss = 0; fpsNext = 0; perfTag('ritmo: prueba sin fijar'); }
+    return;
+  }
+  if (!PACE.win) { PACE.win = now; PACE.n = PACE.miss = 0; }
+  PACE.n++; if (ms > vs * 1.45) PACE.miss++;
+  if (now - PACE.win < 2000) return;
+  const bad = PACE.miss / Math.max(1, PACE.n);
+  if (PACE.probe) {
+    PACE.probe = false;
+    if (bad > .1) { PACE.back = Math.min(160000, PACE.back * 2); }
+    else { PACE.back = 20000; PACE.win = now; PACE.n = PACE.miss = 0; perfTag('ritmo: pleno'); return; }
+  } else if (bad <= .25) { PACE.win = now; PACE.n = PACE.miss = 0; return; }
+  PACE.lock = true; PACE.lockMs = lockMs; PACE.next = now + PACE.back; PACE.locks++; PACE.win = 0; fpsNext = 0;
+  QUAL.slow = 0; QUAL.ema = lockMs;   // (la calidad se mide ya respecto al nuevo ritmo: no baja por lo de antes)
+  perfTag('ritmo: fijo a ' + Math.round(1000 / lockMs)); console.info('[DARK REQUIEM] ritmo fijo a', Math.round(1000 / lockMs), 'fps');
+}
 function loop(now) {
   if (BENCH.on) return;   // (Ajustes › Imagen › Medir rendimiento: la prueba pinta por su cuenta y luego reanuda el bucle)
+  paceRaw(now);
   const cap = fpsCapMs();
   if (cap && G.state !== 'crashed') {
     if (now < fpsNext - 2) { requestAnimationFrame(loop); return; }   // (2 ms de tolerancia: las marcas de la pantalla bailan)
@@ -19491,8 +19529,10 @@ function loop(now) {
       for (let i = 0; i < n && G.state === 'play'; i++) update(step * assistSpeed());   // (asistencia: velocidad del juego)
       // (2026-12-03, pantallazos negros en Android: la calidad automática va ANTES de pintar. Si baja de escalón cambia el
       //  tamaño del lienzo, y cambiarlo lo borra: hecho después de pintar, ese fotograma se veía en negro)
-      if (loop.st !== 'play') qualGrace(3000);   // (acaba de empezar el nivel o de reanudarse: ver QUAL)
-      autoQuality(now - (loop.prev || now)); loop.prev = now;
+      if (loop.st !== 'play') { qualGrace(3000); PACE.win = 0; }   // (acaba de empezar el nivel o de reanudarse: ver QUAL)
+      paceFrame(now, now - (loop.prev || now));
+      if (!PACE.probe) autoQuality(now - (loop.prev || now));   // (mientras prueba el ritmo pleno, la calidad no se toca)
+      loop.prev = now;
       const t1 = performance.now(); draw(); const t2 = performance.now(); testFrame(fdt, t1 - t0, t2 - t1, n); perfFrame(now, t1 - t0, t2 - t1, n);
     }
     else if (G.state === 'title') { updateTitle(Math.min(fdt, .033)); draw(); }
@@ -19548,7 +19588,7 @@ function autoQuality(ms) {
 // contador de fps (Ajustes › Imagen › Mostrar fps): abajo en el centro, dentro de la zona segura
 function drawFpsCounter() {
   if (!SET.showFps || !(FPSC.v > 0)) return;
-  const v = Math.round(FPSC.v), cap = +SET.fpsCap || 0, ok = v >= (cap || 60) * .9, txt = `${v} fps`;
+  const v = Math.round(FPSC.v), cm = fpsCapMs(), cap = cm ? Math.round(1000 / cm) : 0, ok = v >= (cap || 60) * .9, txt = `${v} fps`;   // (con el ritmo fijo automático, 30 estables es lo bueno)
   ctx.save(); ctx.setTransform(scale, 0, 0, scale, offX, offY); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.font = `bold 24px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const w = ctx.measureText(txt).width + 24, y = H - SAFE.b - 24;
@@ -19889,7 +19929,7 @@ async function benchText(out, err, from, q0) {
   L.push(`Gráfica: ${gpu} · ${navigator.hardwareConcurrency || '?'} núcleos · ${navigator.deviceMemory || '?'} GB`);
   const nada = out.find(o => o.name.startsWith('Nada')), hz = nada && nada.f.med > 2.5 ? Math.round(1000 / nada.f.med) : 0;   // (sin sincronía con la pantalla no hay Hz que medir)
   L.push(`Pantalla ${innerWidth}×${innerHeight} × ${(window.devicePixelRatio || 1).toFixed(2)}${hz ? ` · ~${hz} Hz` : ''} · táctil ${touch.on ? 'sí' : 'no'}`);
-  L.push(`Ajustes: calidad ${SET.quality && SET.quality !== 'auto' ? ['alta', 'media', 'baja'][+SET.quality] : 'automática'} (en uso: ${['alta', 'media', 'baja'][q0]}) · límite ${+SET.fpsCap ? SET.fpsCap + ' fps' : 'no'} · zoom ${SET.zoom || 'auto'}`);
+  L.push(`Ajustes: calidad ${SET.quality && SET.quality !== 'auto' ? ['alta', 'media', 'baja'][+SET.quality] : 'automática'} (en uso: ${['alta', 'media', 'baja'][q0]}) · límite ${+SET.fpsCap ? SET.fpsCap + ' fps' : SET.fpsCap === 0 ? 'no' : `automático (${PACE.lock ? 'fijo a ' + Math.round(1000 / PACE.lockMs) : 'pleno'}, ${PACE.locks} vez/veces fijado, pantalla ${Math.round(1000 / PACE.vs)} Hz)`} · zoom ${SET.zoom || 'auto'}`);
   L.push(`Escena: ${from === 'title' ? 'pantalla de inicio (mejor desde la pausa de un nivel)' : `nivel ${LEVEL_N} · x ${Math.round(P.x)}`} · ${enemies.length} enemigos · ${LIGHTS.length} luces`);
   if (err) L.push(`!! ${err.message || err}`);
   if (out.length) {
