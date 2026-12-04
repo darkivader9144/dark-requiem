@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05030a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dark Requiem">
+<meta name="description" content="Un réquiem de acero y sombras. Metroidvania gótico de darkivader.">
+<title>DARK REQUIEM</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<!-- fuentes servidas desde el propio juego (OFL, assets/fonts): sin pedir nada a Google -->
+<link rel="preload" href="assets/fonts/grenze-gotisch-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<button id="btn-mute" aria-label="Activar o silenciar el sonido" title="Sonido (M)"><span class="on">&#128266;</span><span class="no">&#128263;</span></button>
+<button id="btn-pause" aria-label="Pausa" title="Pausa (Esc)">&#10074;&#10074;</button>
+
+<div id="touch" aria-hidden="true">
+  <!-- joystick flotante: aparece donde se apoya el pulgar en la mitad izquierda; en reposo queda tenue -->
+  <div id="stickzone"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="buttons">
+    <button class="tbtn big" id="btn-atk" data-act="atk"><span>&#9876;</span><i>Atacar</i></button>
+    <button class="tbtn" id="btn-jump" data-act="jump"><span>&#10138;</span><i>Saltar</i></button>
+    <button class="tbtn" id="btn-throw" data-act="throw"><span>&#10170;</span><i>Lanzar</i></button>
+    <button class="tbtn" id="btn-block" data-act="block"><span>&#9876;</span><i>Guardia</i></button>
+    <button class="tbtn" id="btn-roll" data-act="roll"><span>&#10227;</span><i>Rodar</i></button>
+    <button class="tbtn" id="btn-heavy" data-act="heavy"><span>&#9874;</span><i>Fuerte</i></button>
+    <button class="tbtn" id="btn-potion" data-act="potion"><span>&#10010;</span><i>Poción</i></button>
+  </div>
+</div>
+
+<!-- En móvil en vertical: pedir que se gire la pantalla -->
+<!-- (2026-12-04) lo enciende y apaga js/game/01-nucleo.js (checkRotate); si tras girarlo sigue aquí, sale la pista del bloqueo -->
+<div id="rotate"><div class="ph"><i></i></div><p>Gira el móvil para jugar</p><small>Dark Requiem se juega en horizontal</small>
+  <small class="lock ios">¿No gira? Desliza desde la esquina superior derecha para abrir el Centro de control y quita el bloqueo de rotación (el candado).</small>
+  <small class="lock andr">¿No gira? Activa «Girar automáticamente» en los ajustes rápidos (desliza desde arriba).</small></div>
+
+<!-- Menús -->
+<div id="ui">
+  <section id="title-screen" class="screen splash">
+    <div id="studio"><span>DARKIVADER</span><i>presenta</i></div>
+    <div class="title-wrap">
+      <h1 class="logo">Dark Requiem</h1>
+      <p class="tagline">Un réquiem de acero y sombras</p>
+      <p class="press" id="press-any">Pulsa cualquier tecla</p>
+      <nav class="menu">
+        <button data-act="start" id="btn-start">Iniciar partida</button>
+        <button data-act="continue" id="btn-continue">Continuar</button>
+        <button data-act="slots" id="btn-slots">Partidas guardadas</button>
+        <button data-act="levels">Campaña</button>
+        <button data-act="arsenal">Arsenal y atributos</button>
+        <button data-act="settings">Ajustes</button>
+        <button data-act="records">Récords</button>
+        <button data-act="bestiary">Bestiario y logros</button>
+      </nav>
+    </div>
+    <div class="credit">Creado por <b>darkivader</b></div>
+    <div class="version">v2.0 · PC · Android · iOS</div>
+  </section>
+
+  <!-- Modo pruebas (oculto: F2 en el inicio, 5 toques en la versión o ?pruebas): cualquier nivel, sin guardar nada -->
+  <section id="panel-test" class="screen panel">
+    <h2>Modo pruebas</h2>
+    <p class="test-note">Juega cualquier nivel sin tocar tu partida: mientras está activo no se guarda nada.<br>En partida: <b>F3</b> invencible · <b>F4</b> ir a la escena · <b>F6</b> siguiente nivel.</p>
+    <div class="settings test-opts">
+      <label class="tog"><input type="checkbox" id="test-scene"><span></span> Empezar en la escena del nivel</label>
+      <label class="tog"><input type="checkbox" id="test-inv"><span></span> Invencible</label>
+      <label class="tog"><input type="checkbox" id="test-ko"><span></span> Los enemigos caen de un golpe</label>
+      <label class="tog"><input type="checkbox" id="test-fps"><span></span> Ver fps y tiempo por fotograma</label>
+    </div>
+    <div id="test-levels"></div>
+    <div class="smoke-row"><button id="smoke-run" class="small">Prueba automática de los 16 niveles</button><small>Construye, carga y recorre cada nivel y vence su final, sin guardar nada (≈1–2 min).</small></div>
+    <div id="smoke-out"></div>
+    <button data-act="back" class="back">Volver</button>
+  </section>
+
+  <!-- Campaña: fases, niveles, jefes y recompensas (se rellena desde game.js con js/campaign.js) -->
+  <section id="panel-levels" class="screen panel campaign">
+    <h2>Campaña</h2>
+    <div id="camp-summary"></div>
+    <div id="rush-box"></div>
+    <div id="phases"></div>
+    <div id="stage-info"></div>
+    <nav class="menu row">
+      <button data-act="arsenal">Arsenal y atributos</button>
+      <button data-act="back" class="back">Volver</button>
+    </nav>
+  </section>
+
+  <section id="panel-arsenal" class="screen panel">
+    <h2>Arsenal</h2>
+    <!-- pestañas (2026-11-24): antes todo iba en una sola página de más de 2.000 px -->
+    <nav class="tabs" id="ars-tabs">
+      <button data-act="ars-tab" data-tab="armas" class="on">Armas</button>
+      <button data-act="ars-tab" data-tab="forja">Forja</button>
+      <button data-act="ars-tab" data-tab="equipo">Equipo</button>
+      <button data-act="ars-tab" data-tab="habilidades">Habilidades</button>
+      <button data-act="ars-tab" data-tab="atributos">Atributos</button>
+    </nav>
+    <div class="ars-armas" data-pane="armas"><div id="ars-knight"><img alt=""></div><div id="arsenal"></div></div>
+    <div id="smith" data-pane="forja equipo"></div>
+    <div id="abilities" data-pane="habilidades"></div>
+    <div id="stats" data-pane="atributos"></div>
+    <button data-act="back-arsenal" class="back" id="btn-arsenal-back">Volver</button>
+  </section>
+
+  <section id="panel-settings" class="screen panel">
+    <h2>Ajustes</h2>
+    <div class="settings">
+      <label class="slider">Idioma <select id="set-lang" data-noi18n><option value="es">Español</option><option value="en">English</option></select></label>
+      <label class="slider">Volumen <input type="range" id="set-vol" min="0" max="100" step="5"> <output id="set-vol-v">80</output></label>
+      <label class="slider">Música <input type="range" id="set-mus" min="0" max="100" step="5"> <output id="set-mus-v">60</output></label>
+      <label class="slider">Efectos <input type="range" id="set-sfxvol" min="0" max="100" step="5"> <output id="set-sfxvol-v">100</output></label>
+      <label class="tog"><input type="checkbox" id="set-sfx"><span></span> Sonido</label>
+      <label class="slider">Velocidad del juego <select id="set-aspeed"><option value="1">100 %</option><option value="0.9">90 %</option><option value="0.8">80 %</option><option value="0.7">70 %</option></select></label>
+      <label class="slider">Daño recibido <select id="set-admg"><option value="1">100 %</option><option value="0.75">75 %</option><option value="0.5">50 %</option><option value="0.25">25 %</option></select></label>
+      <label class="tog"><input type="checkbox" id="set-apit"><span></span> Caer al abismo no quita vida <small>(asistencia: los récords lo indican)</small></label>
+      <label class="slider">Cámara <select id="set-zoom"><option value="auto">Automática · se acerca y se aleja según la acción</option><option value="far">Lejana · todo el nivel a la vista</option><option value="mid">Media</option><option value="near">Cercana · personajes más grandes</option></select></label>
+      <label class="tog"><input type="checkbox" id="set-shake"><span></span> Vibración de pantalla</label>
+      <label class="slider">Intensidad de la vibración <input type="range" id="set-shakeamt" min="0" max="100" step="10"> <output id="set-shakeamt-v">100</output></label>
+      <label class="tog"><input type="checkbox" id="set-rumble"><span></span> Vibración del mando</label>
+      <label class="tog"><input type="checkbox" id="set-guardtoggle"><span></span> Guardia con una pulsación <small>(no hace falta mantenerla)</small></label>
+      <label class="slider">Brillo <input type="range" id="set-bright" min="80" max="150" step="5"> <output id="set-bright-v">100</output></label>
+      <div class="bright-cal" id="bright-cal" aria-hidden="true"><span class="sig dim">&#10016;</span><span class="sig mid">&#10016;</span><small>Sube el brillo hasta que la cruz de la izquierda apenas se vea</small></div>
+      <label class="slider">Tamaño del HUD <input type="range" id="set-hud" min="80" max="130" step="5"> <output id="set-hud-v">100</output></label>
+      <label class="slider">Calidad <select id="set-quality"><option value="auto">Automática · baja sola si el juego va lento</option><option value="0">Alta · la imagen completa</option><option value="1">Media · sin luz en el borde de las figuras (en móvil, algo menos de resolución)</option><option value="2">Baja · figuras sin la luz de la escena (en móvil, menos resolución)</option></select></label>
+      <label class="slider">Límite de fps <select id="set-fpscap"><option value="0">Sin límite · lo que dé la pantalla</option><option value="60">60 fps</option><option value="30">30 fps · gasta menos batería</option></select></label>
+      <label class="tog"><input type="checkbox" id="set-showfps"><span></span> Mostrar fps</label>
+      <div class="bench-row" id="bench-row"><button data-act="bench" class="small">Medir rendimiento</button><small>Prueba de un minuto: mide qué parte del dibujo pesa más en este aparato. Mejor desde la pausa, dentro de un nivel.</small></div>
+      <label class="slider touch-only">Tamaño de los botones táctiles <input type="range" id="set-tcsize" min="80" max="130" step="5"> <output id="set-tcsize-v">100</output></label>
+      <label class="slider touch-only">Opacidad de los botones táctiles <input type="range" id="set-tcalpha" min="30" max="100" step="5"> <output id="set-tcalpha-v">72</output></label>
+      <label class="tog"><input type="checkbox" id="set-hints"><span></span> Ayuda de controles</label>
+      <label class="tog" id="tog-hard"><input type="checkbox" id="set-hard"><span></span> Modo Pesadilla <small id="hard-note">(enemigos más duros)</small></label>
+    </div>
+    <h3 class="sub-h">Controles</h3>
+    <div id="keymap"></div>
+    <button data-act="keys-reset" class="small">Restablecer teclas</button>
+    <div class="keys-help touch-only touch-help">
+      <b>Joystick</b> (mitad izquierda de la pantalla, donde apoyes el pulgar): moverte; a fondo, correr; arriba y abajo, subir y bajar escaleras.<br>
+      <b>Atacar:</b> tajo; corriendo, barrido deslizante; en el aire, tajo en picado (con el joystick abajo, estocada en picado)<br><b>Fuerte:</b> Golpe Demoledor, rompe guardias y escudos (tiene recarga: barra bajo la vida)<br><b>Saltar:</b> pulsa otra vez en el aire para el doble salto; abajo + Saltar baja de una pasarela<br><b>Rodar:</b> voltereta de esquiva, invulnerable durante el giro<br><b>Guardia:</b> justo antes del golpe enemigo, parada perfecta con réplica<br><b>Lanzar:</b> hacha arrojadiza<br><b>Poción</b>, arriba a la derecha, junto a la pausa.
+    </div>
+    <div class="keys-help kb">
+      <b>Mando:</b> A saltar (abajo + A: bajar de una pasarela) · X atacar · Y Golpe Demoledor · B rodar (mantenido: correr) · LB guardia · RB lanzar · LT poción · Start pausa · cruceta o stick para moverte y navegar por los menús.<br>
+      <b>Teclado:</b> A/D mover · Mayús correr · Espacio saltar · W/S (o flechas) subir y bajar escaleras · S + Espacio bajar de una pasarela · J atacar (corriendo: barrido deslizante; en el aire: tajo en picado que cae a plomo y golpea el suelo; S/abajo + J en el aire: estocada en picado) · H Golpe Demoledor: golpe fuerte con onda de choque que rompe guardias y escudos (tiene recarga: barra bajo la vida) · K lanzar hacha · U (o I) rodar: voltereta de esquiva, invulnerable durante el giro · L guardia con el mandoble (justo antes del golpe enemigo: parada perfecta con réplica automática; tras un bloqueo normal, J: contraataque) · Reliquias: cada 3 conceden una bendición · Esc pausa · M sonido
+    </div>
+    <div class="keys-help audio-credits"><b>Música:</b> «Epic Departure», «In Darkness», «Zwischenwelt», «Flow», «Throne Room», «Clash» y «Horny» by Of Far Different Nature (LOOP BOX #3, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY 4.0</a>) · <b>Efectos grabados:</b> Kenney (kenney.nl, CC0)</div>
+    <button data-act="back" class="back">Volver</button>
+  </section>
+
+  <!-- Ranuras de partida: tres campañas independientes, con copia de seguridad, exportar e importar -->
+  <section id="panel-slots" class="screen panel">
+    <h2>Partidas guardadas</h2>
+    <p class="slots-note">Cada ranura guarda su propia campaña, equipo, logros y bestiario. Se guarda sola en cada punto de control, con una copia de seguridad automática.</p>
+    <div id="slots"></div>
+    <input type="file" id="slot-file" accept=".json,application/json" hidden>
+    <button data-act="back" class="back">Volver</button>
+  </section>
+
+  <section id="panel-records" class="screen panel">
+    <h2>Récords</h2>
+    <ol id="records-list"></ol>
+    <button data-act="back" class="back">Volver</button>
+  </section>
+
+  <!-- Viñetas de historia al empezar cada fase -->
+  <section id="phase-intro" class="screen panel">
+    <div class="pi-art" id="pi-art"></div>
+    <small id="pi-sub"></small>
+    <h2 id="pi-title"></h2>
+    <p class="story" id="pi-text"></p>
+    <div class="pi-dots" id="pi-dots"></div>
+    <nav class="menu row"><button data-act="pi-next" id="btn-pi-next">Continuar</button><button data-act="pi-skip" class="back">Saltar</button></nav>
+  </section>
+
+  <section id="pause-menu" class="screen panel narrow">
+    <h2>Pausa</h2>
+    <nav class="menu">
+      <button data-act="resume">Continuar</button>
+      <button data-act="arsenal">Arsenal y atributos</button>
+      <button data-act="bestiary">Bestiario y logros</button>
+      <button data-act="settings">Ajustes</button>
+      <button data-act="quit">Menú principal</button>
+    </nav>
+    <div id="pause-stats"></div>
+  </section>
+
+  <!-- Bestiario (enemigos y jefes vencidos, con su ilustración) y logros -->
+  <section id="panel-bestiary" class="screen panel">
+    <h2>Bestiario</h2>
+    <div id="bestiary"></div>
+    <h3 class="sub-h">Crónicas del Réquiem</h3>
+    <div id="chronicles"></div>
+    <h3 class="sub-h">Logros</h3>
+    <div id="achievements"></div>
+    <h3 class="sub-h">Estadísticas de la cruzada</h3>
+    <div id="lifestats"></div>
+    <button data-act="back-bestiary" class="back" id="btn-best-back">Volver</button>
+  </section>
+
+  <section id="tally" class="screen panel">
+    <h2 id="tally-title">Nivel superado</h2>
+    <div id="tally-rows"></div>
+    <div id="tally-total"></div>
+    <div id="rec-entry" hidden>
+      <span>¡Has entrado en la tabla de récords! Escribe tu nombre:</span>
+      <div class="in"><input id="rec-name" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Tu nombre"><button data-act="rec-save" id="btn-rec-save">Guardar</button></div>
+    </div>
+    <nav class="menu row">
+      <button data-act="next" id="btn-next">Siguiente nivel</button>
+      <button data-act="tally-map">Campaña</button>
+      <button data-act="quit">Menú principal</button>
+    </nav>
+  </section>
+
+  <!-- Desafío de los jefes: resultado (js/game/10-desafio.js) -->
+  <section id="rush-end" class="screen panel narrow">
+    <h2 id="rush-title">Desafío de los jefes</h2>
+    <div id="rush-rows"></div>
+    <nav class="menu row"><button data-act="rush">Repetir el desafío</button><button data-act="quit">Menú principal</button></nav>
+  </section>
+
+  <section id="ending" class="screen panel">
+    <h2>El réquiem ha terminado</h2>
+    <p class="story">El Señor de la Noche ha caído y la última cantora ha entonado el réquiem. La luna vuelve a brillar sobre el cementerio, las catacumbas, el bosque y el castillo. Jossän envaina su mandoble: las ánimas, por fin, descansan.</p>
+    <div class="final">Puntuación final <b id="end-score">0</b></div>
+    <div class="roll"><div class="roll-in">
+      <h3>Dark Requiem</h3><p>Un réquiem de acero y sombras</p>
+      <h4>Creado por</h4><p><b>DARKIVADER</b></p>
+      <h4>Diseño, dirección y pruebas</h4><p>darkivader</p>
+      <h4>Arte pintado, animación y música generativa</h4><p>darkivader · con ayuda de Claude</p>
+      <h4>Música</h4><p>«Epic Departure», «In Darkness», «Zwischenwelt», «Flow», «Throne Room», «Clash» y «Horny»</p><p>by Of Far Different Nature · fardifferent.carrd.co</p><p>LOOP BOX #3 · licencia CC-BY 4.0</p>
+      <h4>Efectos de sonido grabados</h4><p>Kenney · kenney.nl (Impact Sounds y RPG Audio, CC0)</p>
+      <h4>Tipografías</h4><p>Grenze Gotisch · Omnibus-Type</p><p>Cormorant Garamond · Christian Thalmann</p><p>SIL Open Font License 1.1</p>
+      <h4>Protagonista</h4><p>Jossän, el último caballero del Réquiem</p>
+      <h4>Con</h4><p>La Peregrina Velada, la última cantora</p><p>El Herrero de las almas</p>
+      <h4>Gracias por jugar</h4><p>Las ánimas, por fin, descansan.</p>
+    </div></div>
+    <nav class="menu row"><button data-act="ngplus" id="btn-ngplus">Nueva partida+</button><button data-act="menu">Menú principal</button></nav>
+  </section>
+</div>
+
+<!-- Fallo grave: sustituye a una pantalla congelada -->
+<div id="crash" role="alertdialog" aria-labelledby="crash-title" aria-describedby="crash-text">
+  <div class="box">
+    <div class="sigil">&#10016;</div>
+    <h2 id="crash-title">El réquiem se ha interrumpido</h2>
+    <p id="crash-text">Algo ha fallado y la partida no puede seguir. Tu progreso se guardó en el último punto de control: al reintentar, «Continuar» te devuelve allí.</p>
+    <code id="crash-detail"></code>
+    <div class="row"><button data-crash="retry" id="crash-retry">Reintentar</button><button data-crash="copy" class="ghost">Copiar detalles del error</button></div>
+  </div>
+</div>
+<!-- el juego, en orden (antes un solo game.js): comparten el ámbito global de los scripts clásicos -->
+<script src="js/juego-af75979903.js"></script>
+</body>
+</html>

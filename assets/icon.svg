@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icono de DARK REQUIEM: espadón ante una luna velada, con textura y luz (sin contornos de dibujo) -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#2a1424"/><stop offset=".55" stop-color="#120a16"/><stop offset="1" stop-color="#040306"/></radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%"><stop offset=".5" stop-color="#c8c0d8" stop-opacity=".22"/><stop offset="1" stop-color="#c8c0d8" stop-opacity="0"/></radialGradient>
+    <radialGradient id="moon" cx="42%" cy="38%" r="62%"><stop offset="0" stop-color="#ece8e2"/><stop offset=".7" stop-color="#b4b0bc"/><stop offset="1" stop-color="#6a6878"/></radialGradient>
+    <radialGradient id="limb" cx="44%" cy="40%" r="56%"><stop offset=".62" stop-color="#0a0a1c" stop-opacity="0"/><stop offset="1" stop-color="#0a0a1c" stop-opacity=".55"/></radialGradient>
+    <linearGradient id="blade" x1="0" x2="1"><stop offset="0" stop-color="#3c424e"/><stop offset=".42" stop-color="#9aa2b2"/><stop offset=".5" stop-color="#e6eaf2"/><stop offset=".58" stop-color="#7c8494"/><stop offset="1" stop-color="#2a2e38"/></linearGradient>
+    <linearGradient id="bladeV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5660"/><stop offset=".45" stop-color="#2a2830"/><stop offset="1" stop-color="#121016"/></linearGradient>
+    <linearGradient id="grip" x1="0" x2="1"><stop offset="0" stop-color="#1a100a"/><stop offset=".5" stop-color="#4a3020"/><stop offset="1" stop-color="#140c08"/></linearGradient>
+    <radialGradient id="ruby" cx="40%" cy="35%" r="65%"><stop offset="0" stop-color="#d04050"/><stop offset=".5" stop-color="#6a0c16"/><stop offset="1" stop-color="#20040a"/></radialGradient>
+    <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1424" stop-opacity="0"/><stop offset=".6" stop-color="#0c0810" stop-opacity=".85"/><stop offset="1" stop-color="#050307"/></linearGradient>
+    <filter id="maria" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".018" numOctaves="4" seed="7"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 .32  0 0 0 0 .32  0 0 0 0 .38  0 0 0 -2.2 1.35"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .14 0"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="12"/></filter>
+    <clipPath id="tile"><rect width="512" height="512" rx="96"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <circle cx="256" cy="200" r="200" fill="url(#halo)"/>
+    <circle cx="256" cy="200" r="124" fill="url(#moon)"/>
+    <circle cx="256" cy="200" r="124" fill="#fff" filter="url(#maria)" opacity=".85"/>
+    <circle cx="256" cy="200" r="124" fill="url(#limb)"/>
+    <!-- nubes que velan la luna -->
+    <ellipse cx="180" cy="262" rx="170" ry="16" fill="#0e0a14" opacity=".55" filter="url(#soft)"/>
+    <ellipse cx="350" cy="142" rx="130" ry="10" fill="#140e1a" opacity=".4" filter="url(#soft)"/>
+    <!-- sombra del espadón -->
+    <path d="M262 64 L280 64 L284 368 L271 398 L258 368 Z" fill="#000" opacity=".35" filter="url(#soft)"/>
+    <!-- hoja con vaceo central y punta -->
+    <path d="M241 60 L271 60 L275 360 L256 396 L237 360 Z" fill="url(#blade)"/>
+    <path d="M241 60 L271 60 L275 360 L256 396 L237 360 Z" fill="url(#bladeV)"/>
+    <path d="M254 70 L258 70 L259 340 L253 340 Z" fill="#20242e" opacity=".55"/>
+    <path d="M249 60 L263 60 L262 52 L250 52 Z" fill="#a8b0c0"/>
+    <!-- guarda de hierro con remates -->
+    <path d="M168 356 Q256 340 344 356 L346 372 Q256 360 166 372 Z" fill="url(#iron)"/>
+    <path d="M170 357 Q256 342 342 357" fill="none" stroke="#b08a48" stroke-width="2" opacity=".6"/>
+    <circle cx="164" cy="364" r="11" fill="url(#iron)"/><circle cx="348" cy="364" r="11" fill="url(#iron)"/>
+    <!-- empuñadura forrada de cuero -->
+    <rect x="244" y="370" width="24" height="76" fill="url(#grip)"/>
+    <g stroke="#0a0604" stroke-width="2.4" opacity=".7"><path d="M244 380 L268 388"/><path d="M244 392 L268 400"/><path d="M244 404 L268 412"/><path d="M244 416 L268 424"/><path d="M244 428 L268 436"/></g>
+    <!-- pomo con rubí -->
+    <circle cx="256" cy="458" r="17" fill="url(#iron)"/>
+    <circle cx="256" cy="458" r="9" fill="url(#ruby)"/>
+    <circle cx="253" cy="455" r="2.4" fill="#ffd8d8" opacity=".7"/>
+    <!-- niebla baja y grano -->
+    <rect y="380" width="512" height="132" fill="url(#fog)" opacity=".8"/>
+    <rect width="512" height="512" fill="#fff" filter="url(#grain)"/>
+    <rect width="512" height="512" fill="none" stroke="#a8843a" stroke-opacity=".35" stroke-width="6" rx="96"/>
+  </g>
+</svg>

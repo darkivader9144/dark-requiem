@@ -1,0 +1,37 @@
+DARK REQUIEM · audio grabado: origen y licencias
+================================================
+
+Efectos (assets/audio/sfx)
+--------------------------
+Kenney (www.kenney.nl) · licencia Creative Commons Zero (CC0 1.0, dominio público)
+http://creativecommons.org/publicdomain/zero/1.0/
+Uso personal, educativo y comercial permitido; la atribución no es obligatoria (se incluye en los créditos del juego).
+
+  * "Impact Sounds" 1.0 (2019) · https://kenney.nl/assets/impact-sounds
+      footstep_concrete_*, impactSoft_heavy_*, impactMetal_medium_*, impactMetal_light_*,
+      impactPlate_medium_*, impactPlate_heavy_*, impactPunch_heavy_*, impactPunch_medium_*,
+      impactWood_light_*, impactWood_heavy_*, impactMining_*, impactBell_heavy_*
+  * "RPG Audio" (2017) · https://kenney.nl/assets/rpg-audio
+      (prefijo rpg_ añadido aquí) rpg_footstep0*, rpg_creak*, rpg_metalLatch, rpg_handleCoins*, rpg_bookFlip*
+
+Los archivos se usan sin modificar. Descargados de la página oficial el 19-11-2026.
+
+Qué suena con cada uno: assets/audio/manifest.json. Lo que no aparece allí sigue sintetizado (js/audio.js).
+
+Música (assets/audio/music)
+---------------------------
+Of Far Different Nature · licencia Creative Commons Attribution 4.0 (CC-BY 4.0)
+https://creativecommons.org/licenses/by/4.0/ · https://fardifferent.carrd.co
+Del paquete "Essentials Pack for Fantasy Games - LOOP BOX #3: Orchestral soundtracks for RPGs and Adventures"
+https://opengameart.org/content/essentials-pack-for-fantasy-games-loop-box-3-orchestral-soundtracks-for-rpgs-and-adventures
+Archivos sin modificar (solo renombrados con el prefijo ofdn_). Descargados el 19-11-2026.
+
+  Music: "Epic Departure" by Of Far Different Nature   → menú
+  Music: "In Darkness" by Of Far Different Nature      → Fase I (cementerio)
+  Music: "Zwischenwelt" by Of Far Different Nature     → Fase II (catacumbas)
+  Music: "Flow" by Of Far Different Nature             → Fase III (bosque)
+  Music: "Throne Room" by Of Far Different Nature      → Fase IV (castillo)
+  Music: "Clash" by Of Far Different Nature            → jefes de nivel
+  Music: "Horny" by Of Far Different Nature            → jefes de fase
+
+La CC-BY obliga a citar al autor: la cita está también en los créditos finales del juego (index.html, #ending).

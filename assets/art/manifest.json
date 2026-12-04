@@ -1,0 +1,4 @@
+{
+  "_info": "Paquetes de arte pintado a mano. Añade aquí el nombre de cada carpeta de personaje (knight, skeleton, archer, wraith, ...) con su meta.json. Formato en js/artpack.js y docs/GUIA_ARTISTICA.md.",
+  "characters": []
+}

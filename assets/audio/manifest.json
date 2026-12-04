@@ -1,0 +1,32 @@
+{
+  "_": "Grabaciones del juego. Cada efecto: files (variantes al azar), vol, pitch (variación ±), layer (se suma al sintetizado). Lo que no esté aquí suena sintetizado (js/audio.js). Créditos y licencias: CREDITOS.txt",
+  "sfx": {
+    "step": { "vol": 0.22, "files": ["sfx/footstep_concrete_000.ogg", "sfx/footstep_concrete_001.ogg", "sfx/footstep_concrete_002.ogg", "sfx/footstep_concrete_003.ogg", "sfx/footstep_concrete_004.ogg", "sfx/rpg_footstep00.ogg", "sfx/rpg_footstep01.ogg", "sfx/rpg_footstep02.ogg", "sfx/rpg_footstep03.ogg", "sfx/rpg_footstep04.ogg", "sfx/rpg_footstep05.ogg", "sfx/rpg_footstep06.ogg", "sfx/rpg_footstep07.ogg", "sfx/rpg_footstep08.ogg", "sfx/rpg_footstep09.ogg"] },
+    "land": { "vol": 0.45, "layer": true, "files": ["sfx/impactSoft_heavy_000.ogg", "sfx/impactSoft_heavy_001.ogg", "sfx/impactSoft_heavy_002.ogg", "sfx/impactSoft_heavy_003.ogg", "sfx/impactSoft_heavy_004.ogg"] },
+    "clang": { "vol": 0.5, "layer": true, "files": ["sfx/impactMetal_medium_000.ogg", "sfx/impactMetal_medium_001.ogg", "sfx/impactMetal_medium_002.ogg", "sfx/impactMetal_medium_003.ogg", "sfx/impactMetal_medium_004.ogg", "sfx/impactPlate_medium_000.ogg", "sfx/impactPlate_medium_001.ogg", "sfx/impactPlate_medium_002.ogg", "sfx/impactPlate_medium_003.ogg", "sfx/impactPlate_medium_004.ogg"] },
+    "hitFlesh": { "vol": 0.5, "layer": true, "files": ["sfx/impactPunch_heavy_000.ogg", "sfx/impactPunch_heavy_001.ogg", "sfx/impactPunch_heavy_002.ogg", "sfx/impactPunch_heavy_003.ogg", "sfx/impactPunch_heavy_004.ogg"] },
+    "hitBone": { "vol": 0.45, "layer": true, "files": ["sfx/impactWood_light_000.ogg", "sfx/impactWood_light_001.ogg", "sfx/impactWood_light_002.ogg", "sfx/impactWood_light_003.ogg", "sfx/impactWood_light_004.ogg"] },
+    "hitStone": { "vol": 0.55, "files": ["sfx/impactMining_000.ogg", "sfx/impactMining_001.ogg", "sfx/impactMining_002.ogg", "sfx/impactMining_003.ogg", "sfx/impactMining_004.ogg"] },
+    "thunk": { "vol": 0.5, "files": ["sfx/impactWood_heavy_000.ogg", "sfx/impactWood_heavy_001.ogg", "sfx/impactWood_heavy_002.ogg", "sfx/impactWood_heavy_003.ogg", "sfx/impactWood_heavy_004.ogg"] },
+    "slam": { "vol": 0.55, "layer": true, "files": ["sfx/impactPlate_heavy_000.ogg", "sfx/impactPlate_heavy_001.ogg", "sfx/impactPlate_heavy_002.ogg", "sfx/impactPlate_heavy_003.ogg", "sfx/impactPlate_heavy_004.ogg"] },
+    "breakWall": { "vol": 0.7, "layer": true, "pitch": 0.1, "files": ["sfx/impactMining_000.ogg", "sfx/impactMining_002.ogg", "sfx/impactMining_004.ogg"] },
+    "stone": { "vol": 0.45, "layer": true, "files": ["sfx/impactMining_001.ogg", "sfx/impactMining_003.ogg"] },
+    "creak": { "vol": 0.7, "files": ["sfx/rpg_creak1.ogg", "sfx/rpg_creak2.ogg", "sfx/rpg_creak3.ogg"] },
+    "chest": { "vol": 0.55, "layer": true, "files": ["sfx/rpg_metalLatch.ogg"] },
+    "treasure": { "vol": 0.6, "layer": true, "files": ["sfx/rpg_handleCoins.ogg", "sfx/rpg_handleCoins2.ogg"] },
+    "bellToll": { "vol": 0.4, "layer": true, "pitch": 0.02, "files": ["sfx/impactBell_heavy_000.ogg", "sfx/impactBell_heavy_001.ogg", "sfx/impactBell_heavy_002.ogg", "sfx/impactBell_heavy_003.ogg", "sfx/impactBell_heavy_004.ogg"] },
+    "hurt": { "vol": 0.5, "layer": true, "files": ["sfx/impactPunch_medium_000.ogg", "sfx/impactPunch_medium_001.ogg", "sfx/impactPunch_medium_002.ogg", "sfx/impactPunch_medium_003.ogg", "sfx/impactPunch_medium_004.ogg"] },
+    "spike": { "vol": 0.4, "files": ["sfx/impactMetal_light_000.ogg", "sfx/impactMetal_light_001.ogg", "sfx/impactMetal_light_002.ogg", "sfx/impactMetal_light_003.ogg", "sfx/impactMetal_light_004.ogg"] },
+    "page": { "vol": 0.7, "files": ["sfx/rpg_bookFlip1.ogg", "sfx/rpg_bookFlip2.ogg", "sfx/rpg_bookFlip3.ogg"] }
+  },
+  "music": {
+    "menu": { "file": "music/ofdn_EpicDeparture.ogg", "vol": 0.7 },
+    "level": { "file": "music/ofdn_InDarkness.ogg", "vol": 0.62 },
+    "level2": { "file": "music/ofdn_InDarkness.ogg", "vol": 0.62 },
+    "crypt": { "file": "music/ofdn_Zwischenwelt.ogg", "vol": 0.44 },
+    "forest": { "file": "music/ofdn_Flow.ogg", "vol": 0.42 },
+    "castle": { "file": "music/ofdn_ThroneRoom.ogg", "vol": 0.76 },
+    "boss": { "file": "music/ofdn_Clash.ogg", "vol": 0.85 },
+    "bossFinal": { "file": "music/ofdn_Horny.ogg", "vol": 0.5 }
+  }
+}

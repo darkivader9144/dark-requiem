@@ -1,0 +1,725 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #05030a;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+canvas {
+  display: block;
+  /* (2026-12-04) fijo: no cuenta para el tamaño del documento. En iPhone, un iframe (itch.io) se agranda hasta su
+     contenido, y el lienzo, con las medidas en px de la pantalla en vertical, lo mantenía en vertical tras girar */
+  position: fixed; left: 0; top: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;   /* (lo visible de verdad en Safari; js/game/01-nucleo.js lo ajusta además en cada resize) */
+}
+
+/* ---------- Botón de sonido ---------- */
+#btn-mute {
+  position: fixed;
+  top: calc(1.2vmin + env(safe-area-inset-top));
+  right: calc(1.2vmin + env(safe-area-inset-right));
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  border: 2px solid rgba(168,132,58,.8);
+  background: radial-gradient(circle at 35% 30%, rgba(60,44,80,.85), rgba(14,9,20,.9) 70%);
+  color: #e8d9b0;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  opacity: .7;
+  z-index: 5;
+  -webkit-appearance: none;
+  appearance: none;
+}
+#btn-mute:hover { opacity: 1; }
+#btn-mute .no { display: none; }
+#btn-mute.off .on { display: none; }
+#btn-mute.off .no { display: inline; }
+
+/* ---------- Controles táctiles ---------- */
+#touch {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: "Grenze Gotisch", Georgia, serif;
+}
+body.touch-on.playing #touch { display: block; }
+
+/* ---------- Botón de pausa (en partida) ---------- */
+#btn-pause {
+  position: fixed;
+  top: calc(1.2vmin + env(safe-area-inset-top));
+  right: calc(1.2vmin + 48px + env(safe-area-inset-right));
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 2px solid rgba(168,132,58,.8);
+  background: radial-gradient(circle at 35% 30%, rgba(60,44,80,.85), rgba(14,9,20,.9) 70%);
+  color: #e8d9b0; font-size: 13px; letter-spacing: -2px; padding: 0; cursor: pointer; opacity: .7; z-index: 5;
+  display: none; -webkit-appearance: none; appearance: none;
+}
+body.playing #btn-pause { display: block; }
+#btn-pause:hover { opacity: 1; }
+
+/* =====================================================================
+   MENÚS — estética gótica: hierro ennegrecido, oro viejo y carmesí
+   ===================================================================== */
+#ui { position: fixed; inset: 0; z-index: 10; display: none; font-family: "Cormorant Garamond", Georgia, serif; color: #e8d9b0; }
+#ui.on { display: block; }
+#ui .screen { display: none; position: absolute; inset: 0; }
+#ui .screen.on { display: flex; }
+#ui h1, #ui h2 { font-family: "Grenze Gotisch", Georgia, serif; font-weight: 700; margin: 0; }
+
+/* pantalla de inicio: el escenario a la izquierda, el menú a la derecha */
+#title-screen {
+  align-items: center; justify-content: flex-end;
+  padding: 0 calc(7vw + env(safe-area-inset-right)) 0 7vw;
+  background: linear-gradient(90deg, rgba(5,3,10,0) 0%, rgba(5,3,10,.15) 35%, rgba(5,3,10,.82) 70%, rgba(5,3,10,.92) 100%);
+}
+.title-wrap { display: flex; flex-direction: column; align-items: center; animation: rise 1.4s ease-out both; }
+.logo {
+  font-size: clamp(46px, 9vw, 112px); line-height: .95; text-align: center; color: #efe3c4;
+  text-shadow: 0 0 18px rgba(190,30,50,.75), 0 0 46px rgba(150,10,30,.5), 0 4px 0 #2a0a10;
+  letter-spacing: .02em;
+}
+.tagline { margin: .4em 0 1.6em; font-size: clamp(15px, 1.7vw, 22px); font-style: italic; color: #b9a46c; letter-spacing: .12em; text-transform: uppercase; }
+.menu { display: flex; flex-direction: column; gap: 12px; align-items: stretch; min-width: min(340px, 80vw); }
+.menu.row { flex-direction: row; flex-wrap: wrap; justify-content: center; min-width: 0; }
+#ui button {
+  font-family: inherit; font-weight: 700; font-size: clamp(17px, 1.9vw, 23px); letter-spacing: .06em;
+  color: #eadfbf; cursor: pointer; padding: .55em 1.6em; border-radius: 3px;
+  background: linear-gradient(180deg, #2c2234 0%, #150e1c 55%, #0c0710 100%);
+  border: 2px solid #8a6a2e; outline: none; position: relative;
+  box-shadow: inset 0 1px 0 rgba(255,220,150,.18), inset 0 0 18px rgba(0,0,0,.7), 0 4px 14px rgba(0,0,0,.6);
+  transition: transform .12s, box-shadow .15s, border-color .15s, color .15s;
+  -webkit-appearance: none; appearance: none;
+}
+#ui button::before, #ui button::after { content: '✠'; position: absolute; top: 50%; transform: translateY(-50%); font-size: .7em; color: #a8843a; opacity: .0; transition: opacity .15s; }
+#ui button::before { left: .55em; } #ui button::after { right: .55em; }
+#ui button:hover, #ui button:focus-visible, #ui button:focus {
+  border-color: #d8b060; color: #fff4d8; transform: translateX(-2px);
+  box-shadow: inset 0 1px 0 rgba(255,220,150,.3), inset 0 0 18px rgba(0,0,0,.6), 0 0 22px rgba(200,40,60,.45), 0 4px 14px rgba(0,0,0,.6);
+}
+#ui button:hover::before, #ui button:hover::after, #ui button:focus::before, #ui button:focus::after { opacity: 1; }
+#ui button:active { transform: scale(.97); }
+#ui button:disabled { opacity: .38; cursor: default; transform: none; box-shadow: inset 0 0 18px rgba(0,0,0,.7); }
+.credit { position: absolute; left: 0; right: 0; text-align: center; bottom: calc(2.2vh + env(safe-area-inset-bottom)); font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: clamp(18px, 2vw, 28px); color: #c8b48a; letter-spacing: .06em; text-shadow: 0 2px 6px #000, 0 0 2px #000; }
+.credit b { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; color: #f2d68a; font-size: 1.25em; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 2px 6px #000, 0 0 14px rgba(200,40,60,.55); }
+.version { position: absolute; left: calc(2.2vw + env(safe-area-inset-left)); bottom: calc(1.8vh + env(safe-area-inset-bottom)); font-size: 13px; color: #6e6450; letter-spacing: .1em; }
+
+/* paneles */
+/* «safe center»: centrado mientras quepa; si el contenido es más alto que la pantalla se alinea arriba en vez de
+   desbordar por encima (con «center» a secas el título quedaba fuera, sin poder desplazarse hasta él). Los navegadores
+   que no lo entienden se quedan con flex-start. */
+#ui .panel { flex-direction: column; align-items: center; justify-content: flex-start; justify-content: safe center; gap: 18px; padding: 4vh 6vw; background: radial-gradient(ellipse at center, rgba(14,8,20,.88) 0%, rgba(5,3,10,.96) 75%); overflow-y: auto; }
+#ui .panel h2 { font-size: clamp(36px, 5vw, 64px); color: #efe3c4; text-shadow: 0 0 18px rgba(190,30,50,.6); }
+#ui .panel.narrow .menu { min-width: min(300px, 80vw); }
+#levels-grid { display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)); gap: 12px; width: min(1000px, 92vw); }
+#ui button.lvl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: .7em .9em; text-align: left; font-size: 15px; letter-spacing: .02em; }
+#ui button.lvl .num { font-family: "Grenze Gotisch", Georgia, serif; font-size: 28px; color: #d8b060; line-height: 1; }
+#ui button.lvl .nm { font-size: 16px; }
+#ui button.lvl .bs { font-size: 13px; color: #b07a6a; font-style: italic; font-weight: 600; }
+#ui button.lvl.locked .num { color: #5a5048; }
+.settings { display: flex; flex-direction: column; gap: 14px; font-size: 21px; min-width: min(420px, 86vw); }
+.settings label { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.settings small { color: #8a7a60; font-size: .75em; }
+.settings input[type=range] { flex: 1; accent-color: #b02030; }
+.settings output { width: 2.4em; text-align: right; color: #d8b060; }
+.tog input { position: absolute; opacity: 0; width: 0; height: 0; }
+.tog span { width: 46px; height: 24px; border-radius: 12px; background: #1a1220; border: 2px solid #6a5226; position: relative; flex: none; transition: background .15s; }
+.tog span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #8a7a60; transition: transform .15s, background .15s; }
+.tog input:checked + span { background: #5a0e1a; border-color: #c89a40; }
+.tog input:checked + span::after { transform: translateX(22px); background: #f0d090; }
+.tog input:focus-visible + span { box-shadow: 0 0 10px rgba(220,60,80,.8); }
+.keys-help { max-width: 640px; text-align: center; font-size: 15px; color: #9a8a6a; line-height: 1.5; }
+#records-list { list-style: none; padding: 0; margin: 0; width: min(560px, 90vw); }
+#records-list li { display: grid; grid-template-columns: 2.2em 1fr 1.2fr auto; align-items: baseline; gap: 10px; padding: 8px 14px; border-bottom: 1px solid rgba(168,132,58,.25); font-size: 19px; }
+#records-list li:first-child b { color: #ffd98a; text-shadow: 0 0 10px rgba(255,180,60,.5); }
+#records-list .pos { font-family: "Grenze Gotisch", Georgia, serif; color: #a8843a; font-size: 22px; }
+#records-list b { font-size: 24px; color: #efe3c4; }
+#records-list em { color: #7a6a50; font-size: 15px; }
+#records-list .nm { color: #e8d9b0; font-size: 19px; }
+#records-list li { grid-template-columns: 2.2em 1fr 1.2fr 1.2fr auto; }
+#rec-entry { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 18px; color: #d8c49a; }
+#rec-entry[hidden] { display: none; }
+#rec-entry .in { display: flex; gap: 8px; }
+#rec-entry input { font: inherit; font-size: 22px; padding: 6px 12px; width: 13em; background: #12080e; color: #f0dca0; border: 2px solid #a8843a; border-radius: 8px; text-align: center; }
+#rec-entry input:focus { outline: none; box-shadow: 0 0 12px rgba(220,60,80,.7); }
+.tog.locked { opacity: .5; }
+#rotate { display: none; position: fixed; inset: 0; z-index: 9999; background: #05030a; color: #e8d9b0; font-family: "Cormorant Garamond", Georgia, serif; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; font-size: 24px; }
+#rotate .ph { font-size: 64px; animation: rot 1.8s ease-in-out infinite; } #rotate small { color: #9a8a6a; font-size: 16px; }
+@keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+/* (2026-12-04, «en iPhone giras la pantalla y el aviso se queda ahí») antes lo decidía solo esta regla CSS; dentro del iframe
+   de itch.io, Safari a veces no la recalcula al girar. Ahora la clase la pone checkRotate() (js/game/01-nucleo.js) */
+body.need-rotate #rotate { display: flex; }
+#rotate .lock { display: none; max-width: 22em; padding: 0 18px; line-height: 1.35; color: #c9b48a; margin-top: 10px; }
+body.need-rotate.rot-stale.ios #rotate .lock.ios, body.need-rotate.rot-stale:not(.ios) #rotate .lock.andr { display: block; }
+/* ---------- presentación: estudio, «pulsa cualquier tecla», créditos, bestiario ---------- */
+#studio { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; background: #000; z-index: 5; pointer-events: none; }
+#title-screen.studio #studio { display: flex; animation: studioFade 3s ease forwards; }
+#studio span { font-family: "Grenze Gotisch", Georgia, serif; font-size: clamp(40px, 7vw, 92px); color: #f2d68a; letter-spacing: .14em; text-shadow: 0 0 30px rgba(200,40,60,.7); }
+#studio i { font-family: "Cormorant Garamond", Georgia, serif; color: #a8843a; font-size: 22px; letter-spacing: .4em; text-transform: uppercase; }
+@keyframes studioFade { 0% { opacity: 0; } 20%, 70% { opacity: 1; } 100% { opacity: 0; } }
+#title-screen .press { display: none; font-size: clamp(20px, 2.4vw, 30px); color: #e8d9b0; letter-spacing: .12em; animation: pulse 1.1s infinite alternate; margin-top: 8vh; }
+#title-screen.splash .press { display: block; }
+#title-screen.splash .menu { display: none; }
+#pause-stats { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 22px; font-size: 16px; color: #b9a46c; margin-top: 10px; }
+#pause-stats b { color: #efe3c4; }
+#ending .roll { height: 34vh; width: min(600px, 90vw); overflow: hidden; position: relative; -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
+#ending .roll-in { position: absolute; left: 0; right: 0; text-align: center; animation: roll 26s linear infinite; }
+#ending .roll-in h3 { font-family: "Grenze Gotisch", Georgia, serif; font-size: 40px; color: #efe3c4; margin: 0; } #ending .roll-in h4 { color: #a8843a; font-size: 15px; letter-spacing: .25em; text-transform: uppercase; margin: 26px 0 4px; font-weight: 600; }
+#ending .roll-in p { margin: 0; font-size: 21px; color: #d8c8a0; }
+@keyframes roll { from { transform: translateY(34vh); } to { transform: translateY(-100%); } }
+#bestiary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; width: min(1100px, 94vw); }
+#bestiary .bc { border: 1px solid rgba(168,132,58,.45); border-radius: 8px; background: rgba(16,10,20,.75); padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+#bestiary .bc img { height: 96px; max-width: 100%; object-fit: contain; }
+#bestiary .bc .nm { font-size: 16px; color: #efe3c4; } #bestiary .bc .ds { font-size: 13px; color: #9a8a6a; line-height: 1.3; }
+#bestiary .bc.off { opacity: .4; } #bestiary .bc.off img { filter: brightness(0); }
+#achievements { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; width: min(1100px, 94vw); }
+#achievements .ac { border: 1px solid rgba(168,132,58,.35); border-radius: 8px; padding: 8px 10px; background: rgba(16,10,20,.7); font-size: 14px; color: #9a8a6a; }
+#achievements .ac b { display: block; font-size: 16px; color: #efe3c4; } #achievements .ac.off { opacity: .45; }
+#lifestats { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 20px; width: min(900px, 92vw); font-size: 17px; color: #b9a46c; }
+#lifestats b { color: #efe3c4; float: right; }
+#ui #panel-bestiary { justify-content: flex-start; padding: 3vh 3vw; overflow-x: hidden; box-sizing: border-box; }
+#phase-intro .pi-art { width: min(720px, 90vw); aspect-ratio: 360 / 140; background-size: cover; background-position: center; border: 1px solid #6a5226; border-radius: 10px; box-shadow: 0 0 40px rgba(0,0,0,.8); }
+#phase-intro small { color: #a8843a; letter-spacing: .2em; text-transform: uppercase; }
+#phase-intro .story { max-width: 680px; min-height: 5.4em; text-align: center; font-size: 22px; line-height: 1.55; color: #d8c8a0; font-style: italic; animation: piIn .6s ease; }
+#phase-intro .pi-dots { display: flex; gap: 8px; } #phase-intro .pi-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.18); } #phase-intro .pi-dots i.on { background: #ffd27a; }
+@keyframes piIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* PRÓLOGO EN EL MÓVIL (2026-12-03, «Continuar no está bien ajustado, toca bajar hasta abajo»): la ilustración iba al 90 %
+   del ancho con su proporción, y en un móvil apaisado (360 px de alto) ya medía 260 px: el texto y los botones quedaban
+   fuera (y en un portátil de poca altura útil, también). Ahora la ilustración no pasa del 40 % del alto de la pantalla y,
+   en pantallas apaisadas de hasta 800 px de alto, va a la izquierda con el título, el texto y los botones a la derecha,
+   todo a la vista sin desplazarse */
+#phase-intro .pi-art { width: min(720px, 90vw, 40dvh * 360 / 140); flex-shrink: 0; }
+@media (max-height: 800px) and (orientation: landscape) {
+  #ui #phase-intro.screen.on { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-areas: "art sub" "art title" "art story" "art dots" "art nav";
+    align-content: center; justify-items: center; column-gap: 4vw; row-gap: 1.6dvh;
+    padding: max(3dvh, env(safe-area-inset-top)) max(4vw, env(safe-area-inset-right)) max(3dvh, env(safe-area-inset-bottom)) max(4vw, env(safe-area-inset-left)); }
+  #phase-intro .pi-art { grid-area: art; width: 100%; align-self: center; }
+  #phase-intro small { grid-area: sub; font-size: clamp(11px, 3.4dvh, 14px); }
+  #ui #phase-intro h2 { grid-area: title; font-size: clamp(24px, 9dvh, 56px); text-align: center; line-height: 1.1; }
+  #phase-intro .story { grid-area: story; font-size: clamp(13px, 4.4dvh, 22px); line-height: 1.45; min-height: 7.3em; margin: 0; }
+  #phase-intro .pi-dots { grid-area: dots; }
+  #phase-intro nav.menu { grid-area: nav; margin: 0; }
+}
+#smith, #abilities { width: min(1000px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+#smith .souls { text-align: center; font-size: 20px; color: #b8ccff; }
+#smith .souls b { font-size: 28px; color: #dfe8ff; text-shadow: 0 0 12px rgba(120,160,255,.6); }
+#smith .grp { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+#smith .grp h4 { grid-column: 1 / -1; margin: 6px 0 0; font-family: "Grenze Gotisch", Georgia, serif; font-size: 20px; color: #c8a860; font-weight: 400; }
+#ui #smith button, #abilities .ab { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: .6em .8em; font-size: 15px; letter-spacing: .01em; }
+#ui #smith button .nm, #abilities .ab .nm { font-size: 17px; color: #efe3c4; }
+#ui #smith button .ds, #abilities .ab .ds { color: #a8987a; font-size: 14px; }
+#ui #smith button .pr { color: #b8ccff; font-size: 14px; }
+#ui #smith button.on { border-color: #ffd27a; box-shadow: 0 0 14px rgba(255,190,90,.35); }
+#ui #smith button.cant { opacity: .55; }
+#abilities { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+#abilities .ab { border: 1px solid rgba(168,132,58,.45); border-radius: 8px; background: rgba(20,12,24,.7); width: 300px; }
+#abilities .ab.off { opacity: .45; }
+#ui select { font: inherit; font-size: 17px; background: #12080e; color: #f0dca0; border: 1.5px solid #a8843a; border-radius: 6px; padding: 4px 8px; }
+#keymap { display: grid; grid-template-columns: repeat(2, minmax(220px, 1fr)); gap: 6px 18px; width: min(640px, 92vw); }
+#keymap .km { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 17px; color: #d8c49a; border-bottom: 1px solid rgba(168,132,58,.2); padding: 3px 2px; }
+#ui #keymap button { min-width: 6.5em; padding: .3em .8em; font-size: 15px; }
+#ui #keymap button.wait { animation: pulse .6s infinite alternate; color: #ffd27a; }
+#ui button.small { font-size: 15px; padding: .4em 1.2em; }
+@media (max-width: 560px) { #keymap { grid-template-columns: 1fr; } }
+.tog small { color: #8a7a60; }
+#records-list .empty { display: block; text-align: center; color: #9a8a6a; font-style: italic; border: 0; }
+#tally-rows { width: min(560px, 90vw); }
+#tally-rows .row { display: grid; grid-template-columns: 1fr auto 6em; gap: 12px; align-items: baseline; padding: 7px 4px; border-bottom: 1px solid rgba(168,132,58,.22); font-size: 20px; }
+#tally-rows em { color: #b8a684; font-size: 17px; }   /* (2026-11-24: antes #9a8a6a a 16 px, apenas se leía) */
+#tally-rows b { text-align: right; color: #f0dca0; font-size: 22px; }
+/* RECUENTO (2026-11-24): la escena del nivel se ve, apagada, detrás de la tabla; el rango va en un sello de lacre */
+#ui #tally.panel { background: radial-gradient(ellipse at center, rgba(14,8,20,.7) 0%, rgba(5,3,10,.9) 78%); }
+#tally-total { font-size: 24px; color: #d8c49a; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 30px; }
+#tally-total .tot { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#tally-total .tot > b { font-family: "Grenze Gotisch", Georgia, serif; font-size: 52px; color: #ffe4a0; text-shadow: 0 2px 3px rgba(0,0,0,.8); }
+#tally-total .tot > i { color: #ff8a6a; font-style: normal; font-weight: 700; letter-spacing: .1em; animation: pulse 1s infinite alternate; }
+#tally-total .crit { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 15px; color: #b8a684; }
+#tally-total .crit i { font-style: normal; color: #d8b060; letter-spacing: 2px; font-size: 13px; }
+/* lacre mate: borde irregular derramado, el aro hundido del sello y la letra impresa en la cera (no un botón brillante) */
+#tally-total .seal { --w: #7a141a; --d: #4a080c; width: 100px; height: 100px; flex: none; display: grid; place-items: center; transform: rotate(-7deg);
+  clip-path: polygon(50% 0%, 61% 3%, 72% 2%, 80% 9%, 91% 13%, 95% 25%, 100% 36%, 97% 48%, 100% 60%, 94% 71%, 92% 83%, 81% 89%, 72% 98%, 60% 96%, 49% 100%, 38% 96%, 26% 99%, 18% 90%, 7% 84%, 6% 72%, 0% 61%, 3% 49%, 0% 37%, 6% 26%, 9% 14%, 21% 9%, 29% 2%, 40% 4%);
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 55%, rgba(0,0,0,.42) 57%, rgba(0,0,0,.12) 60%, rgba(255,170,150,.14) 62%, transparent 65%),
+    radial-gradient(ellipse at 30% 24%, rgba(255,190,170,.16), transparent 45%),
+    radial-gradient(circle at 60% 66%, var(--d), var(--w) 70%);
+  filter: drop-shadow(0 4px 5px rgba(0,0,0,.7));
+  animation: stamp .32s 1.25s both cubic-bezier(.2,.8,.3,1.25); }
+#tally-total .seal.s-S { --w: #9a6a1c; --d: #5a3a0a; }
+#tally-total .seal b { font-family: "Grenze Gotisch", Georgia, serif; font-size: 54px; line-height: 1; color: rgba(36,2,6,.62); text-shadow: 0 1.5px 0 rgba(255,170,150,.32), 0 -1px 0 rgba(0,0,0,.35); }
+#tally-total .seal.s-S b { color: rgba(48,26,2,.66); text-shadow: 0 1.5px 0 rgba(255,220,150,.35), 0 -1px 0 rgba(0,0,0,.35); }
+@keyframes stamp { from { transform: scale(2.3) rotate(-18deg); opacity: 0; } to { transform: scale(1) rotate(-7deg); opacity: 1; } }
+#ending .story { max-width: 640px; text-align: center; font-size: 21px; line-height: 1.5; color: #c8b890; font-style: italic; }
+#ending .final { font-size: 24px; display: flex; flex-direction: column; align-items: center; }
+#ending .final b { font-family: "Grenze Gotisch", Georgia, serif; font-size: 60px; color: #ffe4a0; text-shadow: 0 0 18px rgba(220,120,40,.6); }
+#ending .credit-end { font-size: 24px; font-weight: 600; color: #c8b48a; } #ending .credit-end b { color: #f2d68a; font-size: 1.2em; letter-spacing: .08em; text-transform: uppercase; }
+/* ---------- Campaña: fases, niveles, jefes y recompensas ---------- */
+#ui .panel.campaign, #ui #panel-arsenal { justify-content: flex-start; gap: 14px; box-sizing: border-box; overflow-x: hidden; padding: 3vh 3vw; }
+#camp-summary { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 22px; width: min(1180px, 94vw); font-size: 17px; color: #b9a46c; }
+#camp-summary b { color: #f0dca0; }
+#camp-summary .bar { flex: 1 1 100%; height: 6px; background: rgba(0,0,0,.6); border: 1px solid rgba(168,132,58,.6); border-radius: 3px; overflow: hidden; }
+#camp-summary .bar i { display: block; height: 100%; background: linear-gradient(90deg, #6a1020, #d8b060); }
+#phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(222px, 1fr)); gap: 12px; width: min(1180px, 94vw); }
+#phases, #stage-info, #camp-summary, #arsenal, #stats { box-sizing: border-box; max-width: 100%; }
+.phase { background: linear-gradient(180deg, rgba(30,20,38,.92), rgba(10,6,14,.95)); border: 1px solid #6a5226; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.6); display: flex; flex-direction: column; overflow: hidden; }
+.phase.cleared { border-color: #c89a40; }
+.phase.locked { filter: grayscale(.85) brightness(.6); }
+.phase .art { height: 104px; background-size: cover; background-position: center; position: relative; border-bottom: 1px solid #6a5226; }
+.phase .art .sub { position: absolute; left: 10px; top: 6px; font-family: "Grenze Gotisch", Georgia, serif; font-size: 22px; color: #efe3c4; text-shadow: 0 2px 6px #000; }
+.phase .art .seal { position: absolute; right: 8px; bottom: 6px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #ffd98a; text-shadow: 0 0 8px #000; }
+.phase h3 { margin: 8px 12px 2px; font-family: "Grenze Gotisch", Georgia, serif; font-size: 21px; color: #e8d9b0; font-weight: 700; }
+.phase .story { margin: 0 12px 6px; font-size: 14px; line-height: 1.35; color: #9a8a6a; font-style: italic; }
+.phase .stages { list-style: none; margin: 0; padding: 0 8px; display: flex; flex-direction: column; gap: 5px; }
+#ui .phase button.stage { width: 100%; display: grid; grid-template-columns: 1.6em 1fr auto 1.6em; align-items: center; gap: 6px; padding: .3em .6em; font-size: 16px; text-align: left; letter-spacing: .02em; }
+#ui .phase button.stage::before, #ui .phase button.stage::after { display: none; }
+#ui .phase button.stage .num { font-family: "Grenze Gotisch", Georgia, serif; color: #d8b060; font-size: 19px; }
+#ui .phase button.stage .fi { text-align: center; color: #b07a6a; }
+#ui .phase button.stage.done .fi { color: #ffd27a; }
+#ui .phase button.stage .pct { font-size: 13px; color: #8a7a5a; letter-spacing: 0; }
+#ui .phase button.stage .pct.full { color: #ffd27a; }
+#ui .phase button.stage.current { border-color: #b02030; }
+#ui .phase button.stage.sel { border-color: #ffd98a; color: #fff4d8; box-shadow: inset 0 0 18px rgba(0,0,0,.6), 0 0 14px rgba(255,200,100,.35); }
+.phase .boss { margin: 8px 12px 0; font-size: 15px; color: #c87a6a; font-weight: 700; }
+.phase .boss.beaten { color: #8a7a60; text-decoration: line-through; }
+.phase .reward { margin: 2px 12px 10px; font-size: 14px; color: #d8b060; }
+#stage-info { width: min(1180px, 94vw); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border: 1px solid rgba(168,132,58,.5); background: rgba(10,6,14,.8); border-radius: 4px; }
+#stage-info small { color: #a8843a; letter-spacing: .1em; text-transform: uppercase; font-size: 13px; }
+#stage-info h3 { margin: 0; font-family: "Grenze Gotisch", Georgia, serif; font-size: 28px; color: #efe3c4; font-weight: 700; }
+#stage-info p { margin: 2px 0; color: #b9a46c; font-style: italic; font-size: 16px; }
+#stage-info .meta { display: flex; flex-wrap: wrap; gap: 4px 18px; font-style: normal; font-size: 15px; color: #9a8a6a; }
+#stage-info .meta b { color: #e8d9b0; }
+#stage-info .meta.finds { margin-top: 2px; }
+#stage-info .meta .hint { color: #ff9a50; }
+#ui #stage-info button.play { flex: none; }
+/* ---------- Arsenal y atributos ---------- */
+#arsenal { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; width: min(1100px, 94vw); }
+#ui button.weapon { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: .6em .8em; font-size: 15px; letter-spacing: .02em; }
+#ui button.weapon::before, #ui button.weapon::after { display: none; }
+#ui button.weapon.on { border-color: #ffd98a; box-shadow: inset 0 0 18px rgba(0,0,0,.6), 0 0 16px rgba(255,200,100,.4); }
+#ui button.weapon .wimg { width: 100%; height: 38px; object-fit: contain; object-position: left center; filter: drop-shadow(0 2px 3px rgba(0,0,0,.7)); }
+#ui button.weapon .nm { font-family: "Grenze Gotisch", Georgia, serif; font-size: 19px; color: #efe3c4; }
+#ui button.weapon .kd { font-size: 13px; color: #d8b060; text-transform: uppercase; letter-spacing: .1em; }
+#ui button.weapon .ds { font-size: 14px; color: #9a8a6a; font-weight: 600; }
+#ui button.weapon .st { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; width: 100%; align-items: center; font-size: 12px; margin-top: 4px; }
+#ui button.weapon .st em { color: #8a7a60; font-style: normal; }
+#ui button.weapon .st .b { height: 5px; background: rgba(0,0,0,.6); border: 1px solid rgba(168,132,58,.4); }
+#ui button.weapon .st .b i { display: block; height: 100%; background: linear-gradient(90deg, #6a1020, #d8b060); }
+#ui .sub-h { margin: 6px 0 0; font-family: "Grenze Gotisch", Georgia, serif; font-size: 26px; color: #e8d9b0; }
+#stats { width: min(640px, 92vw); }
+#stats .row, #tally-rows .row.reward { display: grid; grid-template-columns: 1fr auto 7em; gap: 12px; align-items: baseline; padding: 5px 4px; border-bottom: 1px solid rgba(168,132,58,.22); font-size: 18px; }
+#stats em { color: #8a7a60; font-size: 14px; }
+#stats b { text-align: right; color: #f0dca0; }
+#tally-rows .row.reward em { color: #ffd27a; font-style: normal; font-weight: 700; }
+#stats .blessings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; justify-content: center; }
+#stats .blessings span { font-size: 14px; padding: 2px 8px; border: 1px solid rgba(168,132,58,.3); color: #5a5048; border-radius: 2px; }
+#stats .blessings span.on { color: #ffd27a; border-color: #c89a40; }
+@media (max-width: 760px), (max-height: 480px) {
+  #phases { grid-template-columns: repeat(2, 1fr); }
+  .phase .story { display: none; }
+  .phase .art { height: 64px; }
+  #stage-info { flex-direction: column; align-items: stretch; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes pulse { from { opacity: .6; } to { opacity: 1; } }
+@media (max-width: 760px), (max-height: 480px) {
+  #title-screen { justify-content: center; padding: 0 4vw; background: linear-gradient(90deg, rgba(5,3,10,.2), rgba(5,3,10,.75) 45%, rgba(5,3,10,.85)); }
+  .title-wrap { margin-left: 30vw; }
+  .tagline { margin: .2em 0 .8em; }
+  .menu { gap: 7px; }
+  #ui button { padding: .4em 1.2em; }
+  #levels-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  #ui button.lvl { padding: .4em .5em; } #ui button.lvl .bs { display: none; }
+  #ui .panel { gap: 10px; }
+}
+
+/* móvil en horizontal muy bajo: el menú principal se compacta para que quepan todas las opciones */
+@media (max-height: 430px) {
+  .logo { font-size: clamp(30px, 6vw, 46px); margin-bottom: 6px; }
+  .tagline { display: none; }
+  #title-screen .menu { gap: 4px; }
+  #ui #title-screen .menu button { font-size: 14px; padding: .22em 1em; }
+  /* el crédito pasa a la esquina izquierda (sobre el escenario) para no pisar el menú */
+  .credit { left: calc(2.2vw + env(safe-area-inset-left)); right: auto; text-align: left; font-size: 15px; bottom: calc(1.8vh + 18px + env(safe-area-inset-bottom)); }
+}
+
+/* pantallas de altura media (portátiles a 720–860 px): logo y botones se ajustan a la altura para no pisar el crédito */
+@media (min-height: 431px) and (max-height: 860px) {
+  .logo { font-size: clamp(46px, min(9vw, 13vh), 112px); }
+  .tagline { margin: .3em 0 1em; }
+  #title-screen .menu { gap: max(5px, 1.1vh); }
+  #ui #title-screen .menu button { font-size: clamp(15px, min(1.9vw, 3vh), 23px); padding: .42em 1.5em; }
+}
+
+/* ---------- Crónicas del Réquiem (Bestiario y logros) ---------- */
+#chronicles { width: min(900px, 92vw); display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; }
+#chronicles .cnt { grid-column: 1 / -1; margin: 0; text-align: center; color: #b9a46c; font-style: italic; }
+#chronicles details, #chronicles .off { border: 1px solid rgba(168,132,58,.4); border-radius: 3px; padding: 6px 10px; background: rgba(10,6,14,.6); }
+#chronicles summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; }
+#chronicles summary::-webkit-details-marker { display: none; }
+#chronicles b { font-family: "Grenze Gotisch", Georgia, serif; font-weight: 400; font-size: 19px; color: #efe3c4; }
+#chronicles small { color: #8a7a60; font-size: 13px; }
+#chronicles details[open] { grid-column: 1 / -1; background: linear-gradient(180deg, #d6c49a, #ae966a); border-color: #4a3420; }
+#chronicles details[open] b { color: #3a160a; } #chronicles details[open] small { color: #6a4a2a; }
+#chronicles details p { margin: 6px 0 2px; color: #24140a; font-size: 18px; line-height: 1.35; }
+#chronicles .off { display: flex; flex-direction: column; }
+#chronicles .off b { color: #6e6450; }
+
+/* ---------- Partidas guardadas (ranuras) ---------- */
+.slots-note { margin: -6px 0 0; max-width: 640px; text-align: center; color: #9a8a6a; font-style: italic; font-size: 16px; }
+#slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; width: 100%; max-width: 1040px; }
+#panel-slots { box-sizing: border-box; }
+#slots .slot { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1.5px solid rgba(138,106,46,.7); border-radius: 4px; background: linear-gradient(180deg, rgba(30,20,38,.85), rgba(10,6,14,.9)); box-shadow: inset 0 0 22px rgba(0,0,0,.7); min-width: 0; }
+#slots .slot.on { border-color: #d8b060; box-shadow: inset 0 0 22px rgba(0,0,0,.6), 0 0 18px rgba(200,150,60,.25); }
+#slots header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#slots header b { font-family: "Grenze Gotisch", Georgia, serif; font-size: 24px; color: #d8b060; font-weight: 700; }
+#slots .tag { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #1a0e08; background: #d8b060; padding: 2px 8px; border-radius: 2px; font-weight: 700; }
+#slots p { margin: 0; }
+#slots .nm { font-size: 19px; color: #efe3c4; font-weight: 700; }
+#slots .slot.empty .nm { color: #7a6c58; font-style: italic; }
+#slots .ds { font-size: 15px; color: #b9a46c; font-style: italic; }
+#slots .meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 15px; color: #9a8a6a; }
+#slots .meta b { color: #efe3c4; }
+#slots .when { font-size: 13px; color: #7a6c58; }
+#slots .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 8px; }
+#ui #slots button { font-size: 15px; padding: .35em .9em; letter-spacing: .03em; }
+#ui #slots button::before, #ui #slots button::after { display: none; }
+#ui #slots button.main { flex: 1 1 100%; font-size: 17px; }
+#ui #slots button.danger { border-color: #7a2a2a; color: #e0a8a0; }
+#ui #slots button.danger:hover, #ui #slots button.danger:focus { border-color: #c04040; }
+#ui #slots button[data-armed="1"] { border-color: #e05050; color: #ffd8c8; animation: pulse .5s infinite alternate; }
+@media (max-width: 760px), (max-height: 480px) {
+  #slots { gap: 8px; }
+  #slots .slot { padding: 8px 10px; gap: 3px; }
+  #slots .when, .slots-note { display: none; }
+  #ui #panel-slots { justify-content: flex-start; }   /* si no cabe, se desplaza desde arriba (centrado cortaría el título) */
+  #ui #panel-slots h2 { font-size: 30px; }
+}
+@media (max-width: 560px) { #slots { grid-template-columns: 1fr; } }
+
+/* ---------- Aviso breve (fuera de la partida) ---------- */
+#htoast {
+  position: fixed; left: 50%; bottom: calc(5vh + env(safe-area-inset-bottom)); z-index: 60; transform: translate(-50%, 20px);
+  max-width: min(560px, 90vw); padding: 10px 18px; border: 1.5px solid #8a6a2e; border-radius: 3px;
+  background: rgba(12,7,16,.95); color: #efe3c4; font: 600 17px "Cormorant Garamond", Georgia, serif; text-align: center;
+  box-shadow: 0 6px 24px rgba(0,0,0,.7); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+}
+#htoast.on { opacity: 1; transform: translate(-50%, 0); }
+/* aviso de versión nueva (js/game/03-controles.js, updateBar): arriba, solo en la pantalla de título */
+#update-bar {
+  position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); z-index: 61; transform: translate(-50%, -140%);
+  display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 18px; border: 1.5px solid #8a6a2e; border-radius: 3px;
+  background: rgba(12,7,16,.95); color: #efe3c4; font: 600 17px "Cormorant Garamond", Georgia, serif;
+  box-shadow: 0 6px 24px rgba(0,0,0,.7); transition: transform .3s;
+}
+#update-bar.on { transform: translate(-50%, 0); }
+#update-bar button { font: 700 15px "Cormorant Garamond", Georgia, serif; padding: 5px 12px; color: #1a1008; background: #c9a457; border: 0; border-radius: 2px; cursor: pointer; }
+#update-bar button.ghost { color: #d8c8a4; background: transparent; border: 1px solid #6a5434; }
+
+/* ---------- Fallo grave ---------- */
+#crash {
+  position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center; padding: 16px;
+  background: radial-gradient(ellipse at center, rgba(30,6,12,.92), rgba(3,2,6,.98) 70%);
+  font-family: "Cormorant Garamond", Georgia, serif; color: #e8d9b0; user-select: text; -webkit-user-select: text;
+}
+#crash.on { display: flex; animation: rise .6s ease-out both; }
+#crash .box { max-width: 620px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#crash .sigil { font-size: 46px; color: #b02030; text-shadow: 0 0 18px rgba(190,30,50,.6); line-height: 1; }
+#crash h2 { margin: 0; font: 700 clamp(30px, 5vw, 52px) "Grenze Gotisch", Georgia, serif; color: #efe3c4; text-shadow: 0 0 18px rgba(190,30,50,.6); }
+#crash p { margin: 0; font-size: 18px; color: #c8b48a; line-height: 1.35; }
+#crash code { display: block; max-width: 100%; overflow-wrap: anywhere; font: 13px/1.4 Consolas, monospace; color: #9a8a6a; background: rgba(0,0,0,.45); border: 1px solid rgba(138,106,46,.35); padding: 6px 10px; border-radius: 3px; }
+#crash .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+#crash button {
+  font: 700 19px "Cormorant Garamond", Georgia, serif; letter-spacing: .05em; color: #eadfbf; cursor: pointer; padding: .5em 1.4em; border-radius: 3px;
+  background: linear-gradient(180deg, #2c2234 0%, #150e1c 55%, #0c0710 100%); border: 2px solid #8a6a2e; outline: none;
+}
+#crash button:hover, #crash button:focus { border-color: #d8b060; color: #fff4d8; box-shadow: 0 0 18px rgba(200,40,60,.45); }
+#crash button.ghost { font-size: 16px; border-color: rgba(138,106,46,.5); color: #b9a46c; }
+
+#stick {
+  position: absolute;
+  left: calc(4vmin + env(safe-area-inset-left));
+  bottom: calc(6vmin + env(safe-area-inset-bottom));
+  width: 26vmin;
+  height: 26vmin;
+  max-width: 190px;
+  max-height: 190px;
+  border-radius: 50%;
+  pointer-events: none;   /* (los toques los recoge #stickzone) */
+  background:
+    radial-gradient(circle at 50% 50%, rgba(10,6,16,.12) 0 38%, transparent 39%),
+    radial-gradient(circle at 50% 50%, rgba(30,22,42,.35), rgba(8,5,14,.5));
+  border: 3px solid rgba(168,132,58,.75);
+  box-shadow: inset 0 0 18px rgba(0,0,0,.8);
+  opacity: .38;
+  transition: opacity .15s;
+}
+#stick.active { opacity: .95; transition: none; }
+/* zona del joystick flotante: la mitad izquierda, por debajo del HUD */
+#stickzone {
+  position: absolute;
+  left: 0; bottom: 0;
+  width: 46%; height: 74%;
+  pointer-events: auto;
+  touch-action: none;
+}
+#knob {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 42%; height: 42%;
+  margin: -21% 0 0 -21%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #8a92ac, #2a2d3c 60%, #11121a);
+  border: 2px solid #a8843a;
+  box-shadow: 0 4px 10px rgba(0,0,0,.7);
+  transition: transform .06s linear;
+}
+
+/* Botones grandes y bien separados (≥ 4vmin entre ellos) */
+#buttons {
+  position: absolute;
+  right: calc(3vmin + env(safe-area-inset-right));
+  bottom: calc(5vmin + env(safe-area-inset-bottom));
+  /* (2026-11-22) arco compacto en la esquina: antes el grupo ocupaba 67 × 45 unidades, casi el 40 % del lado derecho
+     de un móvil apaisado, justo por donde llegan los enemigos; ahora 55 × 38 */
+  width: calc(55 * var(--u));
+  height: calc(38 * var(--u));
+  --u: calc(1vmin * var(--tc-scale, 1));   /* unidad de los botones: Ajustes → tamaño de los botones táctiles */
+}
+/* si hay un enemigo detrás de los botones, se vuelven casi transparentes para que se vea (03-controles.js, touchVeil) */
+#buttons.veil .tbtn:not(.pressed):not(#btn-potion) { opacity: calc(var(--tc-alpha, .72) * .4); transition: opacity .15s; }
+#buttons .tbtn { transition: opacity .3s; }
+.tbtn {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 50%;
+  border: 3px solid rgba(168,132,58,.7);
+  /* translúcidos: dejan ver a los enemigos que llegan por la derecha */
+  background: radial-gradient(circle at 35% 30%, rgba(90,40,56,.5), rgba(26,8,16,.45) 70%);
+  color: #e8d9b0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-family: inherit;
+  box-shadow: inset 0 0 14px rgba(0,0,0,.6);
+  opacity: var(--tc-alpha, .72);   /* Ajustes → opacidad de los botones táctiles */
+  -webkit-appearance: none;
+  appearance: none;
+}
+.tbtn span { font-size: calc(5.8 * var(--u)); line-height: 1; text-shadow: 0 2px 4px #000; }
+.tbtn i { font-style: normal; font-size: calc(2.4 * var(--u)); opacity: .8; }
+/* arco: atacar en la esquina; saltar a su izquierda y rodar más allá; guardia encima; fuerte y lanzar en la diagonal */
+.tbtn.big { width: calc(21 * var(--u)); height: calc(21 * var(--u)); right: 0; bottom: 0; }
+#btn-jump  { width: calc(17 * var(--u)); height: calc(17 * var(--u)); right: calc(23 * var(--u)); bottom: 0; }
+#btn-roll  { width: calc(13 * var(--u)); height: calc(13 * var(--u)); right: calc(42 * var(--u)); bottom: calc(1 * var(--u)); }
+#btn-block { width: calc(15 * var(--u)); height: calc(15 * var(--u)); right: calc(1 * var(--u));  bottom: calc(23 * var(--u)); }
+#btn-block span { font-size: calc(5.4 * var(--u)); }
+#btn-heavy { width: calc(14 * var(--u)); height: calc(14 * var(--u)); right: calc(19 * var(--u)); bottom: calc(19 * var(--u)); }
+#btn-throw { width: calc(13 * var(--u)); height: calc(13 * var(--u)); right: calc(36 * var(--u)); bottom: calc(19 * var(--u)); }
+#btn-roll i, #btn-throw i, #btn-heavy i { font-size: calc(2.1 * var(--u)); }
+/* poción: fuera del grupo de combate, arriba a la derecha bajo la pausa y el sonido (mismo tamaño) */
+#btn-potion {
+  position: fixed; width: 40px; height: 40px; border-width: 2px; opacity: .8;
+  top: calc(1.2vmin + 48px + env(safe-area-inset-top));
+}
+#btn-potion { right: calc(1.2vmin + env(safe-area-inset-right)); }
+#btn-potion span { font-size: 17px; }
+#btn-potion i { display: none; }
+.tbtn.pressed {
+  transform: scale(.93);
+  filter: brightness(1.5);
+  opacity: 1;
+}
+
+/* Modo pruebas (oculto) */
+.test-note { max-width: 640px; text-align: center; font-size: 16px; color: #c8a060; line-height: 1.5; margin: 0 0 6px; }
+.test-opts { font-size: 18px; gap: 8px; margin-bottom: 10px; }
+#test-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; width: min(980px, 92vw); max-height: 42vh; overflow-y: auto; padding: 4px; }
+#test-levels button { text-align: left; padding: 6px 10px; font-size: 15px; line-height: 1.25; }
+#test-levels button b { color: #d8b060; margin-right: 6px; }
+#test-levels button small { display: block; color: #8a7a60; font-size: 13px; }
+
+/* ---------- Ajustes: muestra de calibración del brillo y opciones solo táctiles ---------- */
+.bright-cal { display: flex; align-items: center; gap: 14px; padding: 8px 14px; margin: -2px 0 4px; background: #000; border: 1px solid rgba(168,132,58,.35); border-radius: 3px; }
+.bright-cal .sig { font-size: 30px; line-height: 1; }
+.bright-cal .sig.dim { color: #0e0d12; }   /* casi negro: con buen brillo apenas se distingue */
+.bright-cal .sig.mid { color: #2a2630; }   /* sombra oscura: debe verse con claridad */
+.bright-cal small { color: #8a7a60; font-size: 14px; }
+body:not(.touch-on) .touch-only { display: none !important; }
+
+/* ---------- Modo pruebas: prueba automática ---------- */
+.smoke-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; margin: 8px 0 4px; }
+.smoke-row small { color: #8a7a60; font-size: 14px; }
+#smoke-out { width: min(980px, 94vw); max-height: 40vh; overflow-y: auto; }
+.smoke-sum { text-align: center; font-size: 18px; margin: 6px 0; color: #e8d9b0; }
+.smoke-sum.ok { color: #b8e0a0; } .smoke-sum.ko { color: #ff9a7a; }
+table.smoke { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.smoke th { text-align: left; color: #c8a060; font-weight: 600; border-bottom: 1px solid rgba(168,132,58,.4); padding: 4px 6px; }
+table.smoke td { padding: 4px 6px; border-bottom: 1px solid rgba(168,132,58,.15); vertical-align: top; color: #d8ccb0; }
+table.smoke tr.ko td { color: #ffb09a; }
+
+/* ---------- ICONOS PINTADOS DE LOS MENÚS (2026-11-24): sustituyen a los emojis y a los símbolos tipográficos ---------- */
+#ui img.ic { height: 1.25em; width: auto; vertical-align: -.28em; filter: drop-shadow(0 1px 1px rgba(0,0,0,.85)); }
+#ui #smith button.withic { display: grid; grid-template-columns: 46px 1fr; column-gap: 10px; align-items: start; }
+#ui #smith button.withic img.ic.card { grid-row: 1 / span 3; height: 42px; align-self: center; }
+#ui #smith button.withic > span { grid-column: 2; }
+#ui #smith button.cant img.ic.card { filter: grayscale(.7) brightness(.7) drop-shadow(0 1px 1px #000); }
+#ui .phase button.stage .fi img.ic { height: 1.15em; }
+/* aviso de girar el móvil: un móvil dibujado con el marco de los menús (antes, el emoji 📱 de color) */
+#rotate .ph i { display: block; width: 46px; height: 80px; border: 3px solid #a8843a; border-radius: 9px; position: relative;
+  background: linear-gradient(180deg, #2c2234, #120b18); box-shadow: inset 0 0 0 3px #0c0710, 0 0 22px rgba(0,0,0,.85); }
+#rotate .ph i::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 10px; height: 3px; margin-left: -5px; border-radius: 2px; background: #a8843a; }
+
+/* ---------- TÍTULO Y PAUSA CON JERARQUÍA (2026-11-24) ----------
+   Antes, ocho botones iguales apilados. Ahora el principal (Continuar o Iniciar) destaca a todo lo ancho y el resto,
+   más pequeño, va en dos columnas. El rótulo es metal grabado en lugar de un resplandor rojo. */
+#title-screen nav.menu, #pause-menu nav.menu { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: min(470px, 88vw); }
+#title-screen nav.menu button, #pause-menu nav.menu button { font-size: clamp(15px, 1.45vw, 19px); padding: .55em .7em; letter-spacing: .04em; }
+#title-screen nav.menu button.primary, #pause-menu nav.menu button:first-child {
+  grid-column: 1 / -1; font-size: clamp(19px, 2.1vw, 26px); padding: .72em 1.6em; border-color: #c89a40;
+  background: linear-gradient(180deg, #3a2632 0%, #1d1019 58%, #10080f 100%); }
+#title-screen nav.menu button.wide, #pause-menu nav.menu button:last-child { grid-column: 1 / -1; }
+/* (2026-12-02) en la pausa, «Ajustes» y «Menú principal» comparten fila: al quitar el mapa, «Ajustes» quedaba sola con un hueco al lado */
+#pause-menu nav.menu button:last-child { grid-column: auto; }
+#title-screen nav.menu button[hidden] { display: none; }
+.logo { background: linear-gradient(180deg, #fbf2dc 0%, #e2cfa2 46%, #8c6c3c 52%, #d8c290 74%, #f4e6c2 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: none; filter: drop-shadow(0 3px 3px rgba(0,0,0,.9)) drop-shadow(0 0 16px rgba(140,20,30,.32)); }   /* (con texto recortado, text-shadow se pinta encima del degradado) */
+/* pausa: la escena se ve detrás, apagada y desenfocada (antes, un fondo casi negro) */
+#ui #pause-menu.panel { background: radial-gradient(ellipse at center, rgba(10,6,16,.5) 0%, rgba(4,2,8,.84) 80%); -webkit-backdrop-filter: blur(3px) saturate(.7); backdrop-filter: blur(3px) saturate(.7); }
+
+/* ---------- ARSENAL EN PESTAÑAS (2026-11-24) ---------- */
+#ui nav.tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 0; border-bottom: 2px solid rgba(168,132,58,.45); margin-bottom: 4px; }
+#ui nav.tabs button { font-size: clamp(15px, 1.5vw, 19px); padding: .45em 1.2em; border-radius: 6px 6px 0 0; border-bottom: none; margin-bottom: -2px;
+  background: linear-gradient(180deg, #1c1420 0%, #0e0912 100%); color: #a8987a; box-shadow: none; }
+#ui nav.tabs button::before, #ui nav.tabs button::after { display: none; }
+#ui nav.tabs button.on { color: #fff0cc; border-color: #c89a40; background: linear-gradient(180deg, #3a2632 0%, #1d1019 100%); transform: none; }
+#ui nav.tabs button:hover { transform: none; }
+#panel-arsenal [hidden] { display: none !important; }
+.ars-armas { display: flex; gap: 22px; align-items: flex-start; width: min(1100px, 94vw); }
+#ars-knight { flex: none; width: 190px; height: 300px; display: flex; align-items: flex-end; justify-content: center; border: 1px solid rgba(168,132,58,.45); border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 35%, #3a2c30 0%, #150e16 70%); box-shadow: inset 0 0 30px rgba(0,0,0,.8); }
+#ars-knight img { max-height: 280px; max-width: 180px; filter: drop-shadow(0 6px 8px rgba(0,0,0,.8)); }
+.ars-armas #arsenal { flex: 1; width: auto; min-width: 0; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+#ui button.weapon .wimg.sil { filter: brightness(0) drop-shadow(0 0 1px rgba(200,170,110,.35)); opacity: .6; }   /* espada aún no ganada: su silueta */
+@media (max-width: 760px) { .ars-armas { flex-direction: column; align-items: center; } #ars-knight { width: 150px; height: 220px; } #ars-knight img { max-height: 200px; } }
+
+/* ---------- AJUSTES (2026-11-24): pestañas, columnas alineadas y controles propios ---------- */
+#panel-settings [hidden] { display: none !important; }
+#panel-settings .settings { width: min(640px, 90vw); }
+#panel-settings .settings label.slider { display: grid; grid-template-columns: minmax(9em, 13em) 1fr 3em; align-items: center; gap: 14px; }
+#panel-settings .settings label.slider select { grid-column: 2 / -1; width: 100%; }
+#panel-settings .settings label.tog { padding-left: 0; }
+.settings input[type=range] { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 4px; cursor: pointer;
+  background: linear-gradient(180deg, #08050a, #241a26); border: 1px solid #6a5226; box-shadow: inset 0 1px 3px rgba(0,0,0,.8); }
+.settings input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f4dca0, #a8843a 58%, #4a3410); border: 1px solid #2a1c08; box-shadow: 0 2px 4px #000; }
+.settings input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f4dca0, #a8843a 58%, #4a3410); border: 1px solid #2a1c08; box-shadow: 0 2px 4px #000; }
+.settings input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 10px rgba(220,60,80,.9); }
+#ui select { -webkit-appearance: none; appearance: none; padding: 6px 2.2em 6px 10px; cursor: pointer;
+  background: linear-gradient(180deg, #1c1218, #0c0810); border: 1.5px solid #a8843a; border-radius: 4px;
+  background-image: linear-gradient(45deg, transparent 50%, #c89a40 50%), linear-gradient(135deg, #c89a40 50%, transparent 50%), linear-gradient(180deg, #1c1218, #0c0810);
+  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%, 0 0; background-size: 5px 5px, 5px 5px, 100% 100%; background-repeat: no-repeat; }
+@media (max-width: 560px) { #panel-settings .settings label.slider { grid-template-columns: 1fr 2.6em; } #panel-settings .settings label.slider input[type=range], #panel-settings .settings label.slider select { grid-column: 1 / -1; grid-row: 2; } }
+
+/* ---------- RÉCORDS, RANURAS Y BESTIARIO (2026-11-24) ---------- */
+#records-list { width: min(760px, 94vw); border: 1px solid rgba(168,132,58,.4); border-radius: 10px; background: rgba(14,9,18,.72); padding: 6px 4px; }
+#records-list li.hd { font-size: 13px; color: #8a7a5a; letter-spacing: .14em; text-transform: uppercase; border-bottom: 1px solid rgba(168,132,58,.45); padding-top: 4px; }
+#records-list li:not(.hd):not(.empty):nth-child(2) { background: linear-gradient(90deg, rgba(168,132,58,.16), transparent 70%); }
+#records-list li .ic { height: 1em; }
+#slots .slot .art { height: 86px; margin: -14px -16px 8px; border-radius: 3px 3px 0 0; background-size: cover; background-position: center; border-bottom: 1px solid rgba(168,132,58,.4); }
+#bestiary { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 12px; }
+#bestiary .bc { background: radial-gradient(ellipse at 50% 30%, rgba(54,40,46,.85) 0%, rgba(14,9,18,.9) 70%); padding: 10px 8px; }
+#bestiary .bc img { height: 132px; filter: drop-shadow(0 5px 6px rgba(0,0,0,.85)); }
+#bestiary .bc.off { opacity: .7; }
+#bestiary .bc.off img { filter: brightness(0) drop-shadow(0 0 2px rgba(200,170,110,.45)); opacity: .75; }   /* lo no descubierto: su silueta */
+#bestiary .bc.off .nm { color: #8a7a5a; }
+
+/* ---------- MÓVIL (2026-11-24) ---------- */
+/* Arsenal: la figura del caballero no se sale de su marco y, en el móvil, va pequeña al lado de las espadas (antes, en
+   columna, ocupaba toda la pantalla y las armas quedaban debajo, fuera de la vista); en pantallas muy estrechas se oculta */
+#ars-knight { overflow: hidden; }
+#ars-knight img { max-width: 100%; object-fit: contain; }
+@media (max-width: 760px), (max-height: 430px) {
+  .ars-armas { flex-direction: row; align-items: flex-start; gap: 12px; width: 96vw; }
+  #ars-knight { width: 104px; height: 168px; }
+  #ars-knight img { max-height: 158px; }
+  .ars-armas #arsenal { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}
+@media (max-width: 520px) { #ars-knight { display: none; } }
+/* Ajustes › Controles en táctil: la explicación de los botones en lugar del teclado (no se pueden reasignar teclas) */
+body.touch-on #keymap, body.touch-on #panel-settings button[data-act="keys-reset"], body.touch-on .keys-help.kb { display: none !important; }
+.keys-help.touch-help { text-align: left; }
+.keys-help.touch-help b { color: #d8c49a; }
+/* pantalla de inicio en un móvil apaisado: el rótulo deja aire antes del primer botón */
+@media (max-height: 430px) {
+  #title-screen .logo { font-size: clamp(28px, min(5.4vw, 11vh), 42px); margin-bottom: 14px; }   /* (la «q» baja de la línea: sin margen tocaba el primer botón) */
+  #title-screen nav.menu { gap: 6px; }
+  #title-screen nav.menu button { padding: .32em .6em; }
+  #title-screen nav.menu button.primary { padding: .45em 1.2em; }
+}
+/* iconos pintados de los botones táctiles y de la esquina (09-menus.js, applyTouchIcons) */
+img.ticon { display: block; pointer-events: none; -webkit-user-drag: none; user-select: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.9)); }
+.tbtn span img.ticon { width: calc(9.5 * var(--u)); height: calc(9.5 * var(--u)); }
+.tbtn.big span img.ticon { width: calc(12.5 * var(--u)); height: calc(12.5 * var(--u)); }
+#btn-jump span img.ticon { width: calc(10.5 * var(--u)); height: calc(10.5 * var(--u)); }
+#btn-roll span img.ticon, #btn-throw span img.ticon, #btn-heavy span img.ticon { width: calc(8.4 * var(--u)); height: calc(8.4 * var(--u)); }
+#btn-potion span img.ticon { width: 30px; height: 30px; }
+#btn-pause img.ticon { width: 26px; height: 26px; margin: auto; }
+#btn-mute img.ticon { width: 28px; height: 28px; margin: auto; }
+#btn-pause, #btn-mute { display: none; align-items: center; justify-content: center; }
+#btn-mute { display: flex; }
+body.playing #btn-pause { display: flex; }
+/* en táctil, los tres botones de la esquina (pausa, sonido y poción; el mapa se quitó el 2026-12-01) en UNA fila (antes dos: con la vida y la puntuación llenaban casi un tercio
+   de la pantalla de un móvil). El HUD del lienzo deja sitio para los cuatro (07-dibujo.js, hudRight) */
+body.touch-on #btn-pause { right: calc(1.2vmin + 46px + env(safe-area-inset-right)); }
+body.touch-on #btn-potion { top: calc(1.2vmin + env(safe-area-inset-top)); right: calc(1.2vmin + 92px + env(safe-area-inset-right)); }
+
+/* ---------- Mejor rango de cada nivel (Campaña): sello de lacre pequeño, como el del recuento ---------- */
+.rk { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; flex: none;
+  font-family: "Grenze Gotisch", Georgia, serif; font-size: 15px; line-height: 1; color: rgba(255,214,190,.92);
+  background: radial-gradient(circle at 38% 32%, #9a2228, #5a0c10 70%); box-shadow: inset 0 0 0 2px rgba(0,0,0,.25), 0 1px 3px rgba(0,0,0,.6); }
+.rk.rk-S { color: #ffe9b8; background: radial-gradient(circle at 38% 32%, #b8862a, #6a4410 70%); }
+.rk.rk-C { filter: saturate(.55) brightness(.85); }
+button.stage .fi .rk { width: 21px; height: 21px; font-size: 14px; }
+#stage-info .rk { width: 20px; height: 20px; font-size: 14px; vertical-align: -3px; }
+
+/* ---------- Desafío de los jefes (js/game/10-desafio.js) ---------- */
+#rush-box .rush { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 6px auto 4px; padding: 10px 14px;
+  width: min(900px, 94vw); border: 1px solid rgba(168,132,58,.55); border-radius: 4px; background: linear-gradient(180deg, rgba(40,14,20,.55), rgba(12,8,14,.6)); }
+#rush-box .rush b { font-family: "Grenze Gotisch", Georgia, serif; font-size: 21px; color: #e8d9b0; display: inline-flex; align-items: center; gap: 8px; }
+#rush-box .rush b img { width: 20px; height: 20px; }
+#rush-box .rush small { display: block; color: #a8987a; font-size: 14px; margin-top: 2px; }
+#rush-box .rush small b { font-size: 15px; color: #f0dca0; }
+#rush-box .rush.locked { opacity: .62; }
+#rush-rows { width: min(460px, 90vw); margin: 6px auto 10px; }
+#rush-rows .row { display: flex; justify-content: space-between; padding: 7px 4px; border-bottom: 1px solid rgba(168,132,58,.22); font-size: 19px; color: #d8ccb0; }
+#rush-rows .row b { color: #f0dca0; }
+
+/* récords conseguidos con ayudas de asistencia (Ajustes › Juego) */
+#records-list .as, .records .as, small.as { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8aa0b8; border: 1px solid rgba(138,160,184,.45); border-radius: 3px; padding: 0 4px; margin-left: 6px; vertical-align: 2px; }
+
+/* Prueba de rendimiento (Ajustes › Imagen; js/game/11-rendimiento.js) */
+.bench-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0; }
+.bench-row small { flex: 1 1 240px; color: #9a8a6a; font-size: 14px; line-height: 1.35; }
+#bench-report { display: none; position: fixed; inset: 0; z-index: 100; background: rgba(4,2,8,.94); color: #e8d9b0; flex-direction: column; gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); font-family: "Grenze Gotisch", Georgia, serif; }
+#bench-report.on { display: flex; }
+#bench-report h3 { margin: 0; font-size: 22px; color: #d8b060; }
+#bench-report p { margin: 0; font-size: 15px; color: #b9ab88; }
+#bench-report textarea { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; background: #0c0810; color: #e8e0c8; border: 1px solid rgba(168,132,58,.5);
+  font: 11px/1.35 ui-monospace, Consolas, "Roboto Mono", monospace; white-space: pre; overflow: auto; padding: 8px; }
+#bench-report nav { display: flex; gap: 10px; justify-content: center; }
+#bench-report button { font: inherit; font-size: 18px; color: #e8d9b0; background: rgba(60,24,34,.85); border: 2px solid rgba(168,132,58,.7); border-radius: 6px; padding: .3em 1.4em; cursor: pointer; }

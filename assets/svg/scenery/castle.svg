@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="700" viewBox="0 0 1400 700">
+<defs>
+<linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c1f40"/><stop offset=".5" stop-color="#150d22"/><stop offset="1" stop-color="#0a0612"/></linearGradient>
+<radialGradient id="l"><stop offset="0" stop-color="#ffc060" stop-opacity=".9"/><stop offset="1" stop-color="#ff7a30" stop-opacity="0"/></radialGradient>
+<g id="win"><path d="M0 26 V8 A6 8 0 0 1 12 8 V26 Z" fill="#ffb457"/><path d="M6 6 V26 M0 16 H12" stroke="#2a1608" stroke-width="1.5"/></g>
+</defs>
+<g fill="url(#w)" stroke="#07040d" stroke-width="2">
+<path d="M0 700 V440 H20 V420 H40 V440 H60 V420 H80 V440 H100 V420 H120 V440 H150 L170 470 L200 450 H240 V420 H260 V440 H280 V420 H300 V440 H380 V700 Z"/>
+<path d="M1040 700 V430 H1060 V410 H1080 V430 H1100 V410 H1120 V430 L1150 450 H1190 V420 H1210 V440 H1230 V420 H1250 V440 H1290 L1310 470 H1340 V440 H1360 V420 H1380 V440 H1400 V700 Z"/>
+<path d="M380 700 V200 L430 70 L480 200 V700 Z"/>
+<path d="M520 700 V318 v-18 h24 v18 h24 v-18 h24 v18 h24 v-18 h24 v18 h24 v-18 h24 v18 h24 v-18 h24 v18 h24 V700 Z"/>
+<path d="M650 330 V170 L700 8 L750 170 V330 Z"/>
+<path d="M920 700 V260 L940 236 L960 262 L980 230 L1000 270 L1040 250 V700 Z"/>
+<path d="M480 560 Q500 500 520 560 M880 560 Q900 500 920 560" fill="none" stroke="#07040d" stroke-width="10"/>
+<path d="M300 440 L300 420 L320 420 L320 380 L340 380 L340 440 Z M600 300 V270 H620 V300" />
+</g>
+<g opacity=".9"><circle cx="700" cy="220" r="26" fill="url(#l)"/><circle cx="430" cy="170" r="22" fill="url(#l)"/><circle cx="960" cy="360" r="22" fill="url(#l)"/></g>
+<use href="#win" x="694" y="196"/><use href="#win" x="424" y="150"/><use href="#win" x="560" y="360"/><use href="#win" x="640" y="360"/>
+<use href="#win" x="760" y="360"/><use href="#win" x="824" y="420"/><use href="#win" x="954" y="340"/><use href="#win" x="424" y="320"/>
+<use href="#win" x="1100" y="500"/><use href="#win" x="200" y="520"/>
+<path d="M430 70 L430 30 M700 8 L700 -10" stroke="#07040d" stroke-width="3"/>
+<path d="M440 76 L464 130 M690 20 L670 80" stroke="#a090d0" stroke-opacity=".3" stroke-width="2.5"/>
+</svg>

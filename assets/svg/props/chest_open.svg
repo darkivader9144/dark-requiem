@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90" viewBox="0 0 120 90">
+<defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a4226"/><stop offset="1" stop-color="#2a170c"/></linearGradient>
+<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c0a050"/><stop offset="1" stop-color="#6a4e1e"/></linearGradient>
+<radialGradient id="g"><stop offset="0" stop-color="#ffe9a0"/><stop offset="1" stop-color="#ffb030" stop-opacity="0"/></radialGradient></defs>
+<path d="M14 34 L8 4 C30 -4 90 -4 112 4 L106 34 Z" fill="url(#w)" stroke="#1a0e06" stroke-width="3"/>
+<path d="M6 38 L6 84 L114 84 L114 38 Z" fill="url(#w)" stroke="#1a0e06" stroke-width="3"/>
+<ellipse cx="60" cy="40" rx="48" ry="9" fill="#1a0e06"/>
+<ellipse cx="60" cy="36" rx="46" ry="12" fill="url(#g)"/>
+<g fill="url(#m)" stroke="#2a1c08" stroke-width="1.5"><circle cx="40" cy="38" r="5"/><circle cx="56" cy="35" r="6"/><circle cx="74" cy="38" r="5"/><circle cx="64" cy="40" r="4"/></g>
+<g fill="none" stroke="url(#m)" stroke-width="7"><path d="M20 38 V84"/><path d="M100 38 V84"/></g>
+</svg>
