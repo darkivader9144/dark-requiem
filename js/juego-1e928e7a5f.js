@@ -6675,7 +6675,9 @@ window.DRCache = (() => {
     return (h >>> 0).toString(36);
   }
   function signature() {
-    if (!sigp) sigp = hashFiles(ART_FILES).catch(() => null);
+    // (2026-12-04, «.g2»: la caché pudo guardar personajes VACÍOS —el móvil borra los dibujos de la gráfica al salir de la
+    //  app y se guardaban así— y se veían invisibles en todas las partidas siguientes. Cambiar la firma descarta lo guardado)
+    if (!sigp) sigp = hashFiles(ART_FILES).then(h => h && h + '.g2').catch(() => null);
     return sigp;
   }
   const sig = files => hashFiles(files).catch(() => null);   // (js/parts.js: firma de las piezas pregeneradas)
@@ -6736,14 +6738,32 @@ window.DRCache = (() => {
   let idle = null;
   const setIdle = fn => { idle = fn; };
   const whenIdle = async () => { while (idle && !idle()) await new Promise(r => setTimeout(r, 700)); };
+  // PERSONAJES VACÍOS (2026-12-04): si el móvil borró los dibujos de la gráfica (al salir de la app), los fotogramas aún
+  // sin guardar ya no tienen nada; el juego los marca «dead» al repintarlos (gpuRecover, 08-campana.js) y aquí, además,
+  // una animación cuyos fotogramas (se miran hasta tres, reducidos a 24×24) están todos vacíos no se guarda
+  let pc = null;
+  function blankAnim(frames) {
+    try {
+      if (!pc) { const c = document.createElement('canvas'); c.width = c.height = 24; pc = c.getContext('2d', { willReadFrequently: true }); pc.imageSmoothingQuality = 'high'; }
+      const pick = [...new Set([0, frames.length >> 1, frames.length - 1])].map(i => frames[i]).filter(f => f && f.cv && f.cv.width > 0);
+      if (!pick.length) return false;
+      for (const f of pick) {
+        pc.clearRect(0, 0, 24, 24); pc.drawImage(f.cv, 0, 0, f.cv.width, f.cv.height, 0, 0, 24, 24);
+        const d = pc.getImageData(0, 0, 24, 24).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return false;
+      }
+      return true;
+    } catch (e) { return false; }
+  }
   async function save(k, out) {
-    if (!k || saving.has(k)) return; saving.add(k);
+    if (!k || saving.has(k) || out.dead) return; saving.add(k);
     try {
       const anims = {};
       for (const an in out.anims) {
         await whenIdle();
+        if (out.dead) return;
         const A = out.anims[an], meta = {};
         for (const m in A) if (m !== 'frames' && typeof A[m] !== 'function') meta[m] = A[m];
+        if (blankAnim(A.frames)) { console.warn('[DARK REQUIEM] caché: fotogramas vacíos, no se guarda', out.name, an); return; }
         const blobs = await Promise.all(A.frames.map(f => toBlob(f.cv)));   // (en el worker van en cola, uno tras otro)
         if (blobs.some(b => !b)) return;
         anims[an] = { meta, frames: A.frames.map((f, i) => ({ b: blobs[i], ax: f.ax, ay: f.ay, pts: f.pts, res: f.res })) };
@@ -6755,6 +6775,7 @@ window.DRCache = (() => {
         icons = {};
         for (const nm in out.icons) { const p = out.icons[nm]; if (!p || !p.cv) continue; const b = await toBlob(p.cv); if (!b) return; icons[nm] = { b, ox: p.ox, oy: p.oy, k: p.k }; }
       }
+      if (out.dead) return;
       const st = await store('readwrite'); if (st) await req(st, s => s.put({ name: out.name, res: out.res, scale: out.scale, anims, icons }, k));
       // una sola copia por personaje: se borran las de otra resolución o recuento de fotogramas
       const st2 = await store('readwrite'), keys = st2 ? (await req(st2, s => s.getAllKeys())) || [] : [];
@@ -8518,7 +8539,9 @@ window.DRThemes = (() => {
     return c;
   }
 
-  return { KINDS, PROPS, LIGHTS, kindOf, prop, skyline, skylineDetail, skylineGlow, interiorWall, skull };
+  // (2026-12-04) al volver a la app, el móvil puede haber borrado los lienzos guardados: gpuRecover (08-campana.js) los repinta
+  const forget = () => { for (const k in cache) delete cache[k]; };
+  return { KINDS, PROPS, LIGHTS, kindOf, prop, skyline, skylineDetail, skylineGlow, interiorWall, skull, forget };
 })();
 
 ;
@@ -18404,13 +18427,15 @@ async function prebakeLevel(n) {
 }
 // ratos sin acción para guardar la caché de sprites (2026-12-03): en un móvil, guardarla en plena partida daba tirones
 // (tampoco mientras se carga un nivel: competiría con el horneado)
-const cacheIdle = () => !BENCH.on && (G.state === 'play' ? P.mode === 'dead' || !!G.talk : G.state !== 'loading');   // (no durante la prueba de rendimiento: falsearía las medidas)
+const cacheIdle = () => !BENCH.on && !document.hidden && !GPUW.busy && performance.now() - GPUW.visT > 3000 && (G.state === 'play' ? P.mode === 'dead' || !!G.talk : G.state !== 'loading');   // (no durante la prueba de rendimiento: falsearía las medidas)
 if (window.DRCache && window.DRCache.setIdle) window.DRCache.setIdle(cacheIdle);   // (js/spritecache.js espera a estos ratos)
+let loadTok = 0;
 async function loadLevel(n, score, toTitle) {
   prebakeRun++;   // (una precarga en curso se detiene al acabar el personaje que esté preparando)
   if (toTitle) { endTest(); rushAbort(); }   // al volver al menú termina el modo pruebas (o el desafío) y la partida vuelve a ser la guardada
   const st = stageOf(n);
   G.state = 'loading'; G.loadName = st.name; G.loadN = n; showScreen(null); card = null;
+  { const ub = document.getElementById('update-bar'); if (ub && !toTitle) ub.classList.remove('on'); }   // (el aviso de versión nueva es del título: no tapa el marcador en partida; al volver al título sale otra vez)
   LEVEL_N = n; LV = window.DR_LEVELS.stage(st); LV.stage = st; if (G.rush && !toTitle) LV = rushTrim(LV); WORLD_W = LV.width; P.wpn = PROG.wpn;
   // cámara ALEJADA al estilo metroidvania clásico: personajes más pequeños y mucho más mapa a la vista
   // (≈1830 unidades de ancho y ≈1030 de alto: se ven a la vez el suelo, el viaducto y la ruta alta)
@@ -18422,9 +18447,14 @@ async function loadLevel(n, score, toTitle) {
   if (knightStale()) delete SP.knight;   // (se cambió de arma: el caballero se hornea con la nueva)
   const todo = [...need].filter(k => !SP[k]);
   loadP = 0; loadN = window.DRForge.count(todo, animFrames) + 1;
+  // (2026-12-04) si mientras tanto empieza OTRA carga (dos toques seguidos en un botón del menú), esta se abandona: las dos
+  // a la vez preparaban cada personaje dos veces y la que acababa después dejaba el nivel y el modo pruebas a medias
+  const tok = ++loadTok;
   for (const k of todo) {
-    if (PREBAKE[k]) { const c = window.DRForge.count([k], animFrames); SP[k] = await PREBAKE[k]; loadP += c; if (!(k === 'knight' && knightStale())) continue; }   // ya se estaba preparando en segundo plano
-    SP[k] = await bakeSet(k, c => { loadP += c; });
+    if (PREBAKE[k]) { const c = window.DRForge.count([k], animFrames); const s = await PREBAKE[k]; if (tok !== loadTok) return; SP[k] = s; loadP += c; if (!(k === 'knight' && knightStale())) continue; }   // ya se estaba preparando en segundo plano
+    const s = await bakeSet(k, c => { loadP += c; });
+    if (tok !== loadTok) return;
+    SP[k] = s;
   }
   rimForget();   // (filos guardados del nivel anterior, 03-controles.js)
   window.DRForge.forget();   // (piezas pintadas compartidas entre variantes: ya no hacen falta)
@@ -18460,6 +18490,112 @@ async function loadLevel(n, score, toTitle) {
   const W = WEAPONS[P.wpn]; if (W && W.traitTxt && !wpnHinted.has(P.wpn)) { wpnHinted.add(P.wpn); setTimeout(() => { if (G.state === 'play') say(`${W.name} · ${W.traitTxt}`); }, 3500); }
 }
 const wpnHinted = new Set();
+
+// ---------- DIBUJOS BORRADOS POR LA GRÁFICA (2026-12-04, «cuando sales y entras del juego desaparecen objetos y cosas») ----------
+// Casi todo lo que se ve está pintado UNA vez en lienzos guardados (personajes, decorado, brillos, piezas del nivel).
+// En Android, al dejar la app en segundo plano, el sistema puede quitarle la memoria a la gráfica del navegador: esos
+// lienzos vuelven vacíos y, sin nada que lo note, se seguían pintando vacíos (personajes, cofres, decorado invisibles).
+// Al volver se comprueba un lienzo testigo (y el cielo del nivel); si se han borrado, se repinta todo en su sitio sin
+// tocar la partida: lo de arranque, los personajes (de la caché, en uno o dos segundos), las capas del nivel y las
+// piezas del mundo (buildWorld se repite aparte y solo se trasplantan sus dibujos: cofres abiertos, palancas o
+// enemigos siguen como estaban).
+const GPUW = { cv: null, bm: null, probe: null, busy: false, n: 0, visT: 0 };   // (visT: cuándo se volvió a la app; la caché de sprites espera a que se haya comprobado)
+function gpuSentinel() {
+  const [c, g] = mk(256, 256); g.fillStyle = '#c03020'; g.fillRect(0, 0, 256, 256);   // (≥ 256 px: los lienzos muy pequeños no van en la gráfica)
+  if (GPUW.cv) GPUW.cv.width = GPUW.cv.height = 1;
+  GPUW.cv = c; GPUW.bm = null;
+  c.addEventListener('contextlost', () => perfTag('lienzo perdido'));
+  c.addEventListener('contextrestored', () => gpuCheckSoon());
+  if (typeof createImageBitmap === 'function') createImageBitmap(c).then(b => { if (GPUW.cv === c) GPUW.bm = b; }).catch(() => {});
+}
+function gpuPixel(src, x, y) {   // alfa de un píxel de un lienzo o ImageBitmap (en un lienzo de 1×1 en memoria normal)
+  if (!GPUW.probe) { const p = document.createElement('canvas'); p.width = p.height = 1; GPUW.probe = p.getContext('2d', { willReadFrequently: true }); }
+  const g = GPUW.probe; g.globalCompositeOperation = 'copy'; g.drawImage(src, x, y, 1, 1, 0, 0, 1, 1);
+  return g.getImageData(0, 0, 1, 1).data[3];
+}
+function gpuLost() {
+  try {
+    if (!GPUW.cv) return false;
+    const g = GPUW.cv.getContext('2d');
+    if (g.isContextLost && g.isContextLost()) return true;
+    if (gpuPixel(GPUW.cv, 128, 128) < 200) return true;
+    if (GPUW.bm && gpuPixel(GPUW.bm, 128, 128) < 200) return true;
+    if (A.sky && A.sky.width > 8 && gpuPixel(A.sky, A.sky.width >> 1, A.sky.height >> 1) === 0) return true;   // (el cielo es opaco)
+  } catch (e) { /* sin poder leer: se da por bueno */ }
+  return false;
+}
+let gpuT = [];
+function gpuCheckSoon() {   // (la gráfica puede tardar en reponerse al volver: se mira enseguida y otra vez al rato)
+  gpuT.forEach(clearTimeout);
+  gpuT = [0, 700, 2500].map(ms => setTimeout(() => { if (!document.hidden && !GPUW.busy && G.state !== 'boot' && gpuLost()) gpuRecover(); }, ms));
+}
+document.addEventListener('visibilitychange', () => { GPUW.visT = performance.now(); if (!document.hidden) gpuCheckSoon(); });
+addEventListener('pageshow', gpuCheckSoon);
+addEventListener('focus', gpuCheckSoon);
+canvas.addEventListener('contextrestored', gpuCheckSoon);
+const isPic = v => !!v && typeof v === 'object' && (v instanceof HTMLCanvasElement || v instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && v instanceof ImageBitmap));
+const isArt = v => isPic(v) || (!!v && typeof v === 'object' && isPic(v.cv));
+// copia los dibujos de `n` (recién hecho con la misma semilla) sobre `o` (el que se está jugando), sin tocar lo demás
+function artTransplant(o, n, d) {
+  if (!o || !n || typeof o !== 'object' || typeof n !== 'object' || d > 5) return;
+  if (Array.isArray(o) !== Array.isArray(n)) return;
+  if (Array.isArray(o)) {
+    if (o.length !== n.length) {   // (se han roto o quitado piezas en la partida: se emparejan por su sitio)
+      const at = new Map(); for (const v of n) if (v && typeof v === 'object' && typeof v.x === 'number') at.set(v.x + '|' + v.y, v);
+      for (const v of o) if (v && typeof v === 'object' && typeof v.x === 'number') artTransplant(v, at.get(v.x + '|' + v.y), d + 1);
+      return;
+    }
+    for (let i = 0; i < n.length; i++) { if (isArt(n[i])) o[i] = n[i]; else artTransplant(o[i], n[i], d + 1); }
+    return;
+  }
+  for (const k of Object.keys(n)) { const v = n[k]; if (isArt(v)) o[k] = v; else if (v && typeof v === 'object' && o[k] && typeof o[k] === 'object') artTransplant(o[k], v, d + 1); }
+}
+async function gpuRecover() {
+  if (GPUW.busy) return;
+  GPUW.busy = true; GPUW.n++; perfTag('dibujos repintados'); console.info('[DARK REQUIEM] la gráfica borró los dibujos: se repintan');
+  if (G.state === 'play') pauseGame(true);
+  try {
+    while (G.state === 'loading' || G.state === 'boot') await new Promise(r => setTimeout(r, 200));   // (una carga en curso termina antes)
+    // 1. que la gráfica vuelva a pintar (un lienzo nuevo debe conservar lo que se le pinta)
+    for (let i = 0; i < 40; i++) {
+      const [c, g] = mk(256, 256); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+      const ok = !(g.isContextLost && g.isContextLost()) && gpuPixel(c, 128, 128) > 200; c.width = c.height = 1;
+      if (ok) break; await new Promise(r => setTimeout(r, 150));
+    }
+    // 2. nada de lo vacío se guarda en la caché de sprites; las precargas en curso terminan antes
+    prebakeRun++;
+    await Promise.allSettled(Object.values(PREBAKE));
+    for (const k in SP) if (SP[k]) SP[k].dead = true;
+    // 3. lo pintado al arrancar
+    const D = window.DRPaint; D.TEX.ready = false; D.TEX.stains = {}; delete D.TEX.brush; D.initTextures();
+    if (window.DRThemes && window.DRThemes.forget) window.DRThemes.forget();
+    try { Object.assign(IMG, window.DRProps.build()); } catch (e) { /* (se queda el SVG) */ }
+    buildVignette(); buildSprites(); buildGrassFG(); buildInteractive(RES * 1.5);
+    HUDI = null; delete A.moonBeam; delete A.beamWarm; for (const k of Object.keys(A)) if (k.startsWith('mote_')) delete A[k]; A.inShade = null;
+    // 4. personajes (de la caché: lo ya guardado vuelve tal cual); mientras tanto se siguen viendo los de antes
+    rimForget(); window.DRForge.forget();
+    for (const k of Object.keys(SP)) { try { SP[k] = await bakeSet(k); } catch (e) { /* se queda el anterior */ } }
+    window.DRForge.forget(); prepScratch();
+    if (ACT) for (const c of ACT) c[0].width = c[0].height = 1;
+    ACT = ACTS = null; ACT_DIRTY = null;
+    // 5. capas del nivel y piezas del mundo
+    if (LV) {
+      buildSky(); buildMoon(); buildFog(); buildMountains(); buildGround();
+      for (const k of ['fog', 'mtnFar', 'mtnNear', 'grassFG']) if (A[k]) rowsOf(A[k]);
+      const old = {}; for (const k of Object.keys(world)) old[k] = world[k];
+      buildWorld();
+      const fresh = {}; for (const k of Object.keys(world)) fresh[k] = world[k];
+      for (const k of Object.keys(world)) if (!(k in old)) delete world[k];
+      Object.assign(world, old);
+      for (const k of Object.keys(fresh)) if (k in old) artTransplant(world, { [k]: fresh[k] }, 0);
+      world.deepWall = null;
+      if (typeof knightFrame === 'function') knightFrame();
+    }
+    setTimeout(() => window.DRForge.flushCache(), 2500);
+  } catch (e) { console.warn('[DARK REQUIEM] no se pudieron repintar los dibujos', e); }
+  finally { GPUW.busy = false; gpuSentinel(); }
+}
+gpuSentinel();
 
 // ---------- EXPLORACIÓN: hallazgos de cada nivel y niebla del mapa ----------
 // Hallazgos: cada cofre del nivel (por su índice en LV.chests, que no cambia: el trazado es determinista), la
@@ -19355,12 +19491,14 @@ function loop(now) {
       for (let i = 0; i < n && G.state === 'play'; i++) update(step * assistSpeed());   // (asistencia: velocidad del juego)
       // (2026-12-03, pantallazos negros en Android: la calidad automática va ANTES de pintar. Si baja de escalón cambia el
       //  tamaño del lienzo, y cambiarlo lo borra: hecho después de pintar, ese fotograma se veía en negro)
+      if (loop.st !== 'play') qualGrace(3000);   // (acaba de empezar el nivel o de reanudarse: ver QUAL)
       autoQuality(now - (loop.prev || now)); loop.prev = now;
       const t1 = performance.now(); draw(); const t2 = performance.now(); testFrame(fdt, t1 - t0, t2 - t1, n); perfFrame(now, t1 - t0, t2 - t1, n);
     }
     else if (G.state === 'title') { updateTitle(Math.min(fdt, .033)); draw(); }
     else if (G.state === 'paused' || G.state === 'tally' || G.state === 'ending') draw();
     else drawLoading();
+    loop.st = G.state;
     TAPS.clear();   // (los toques cortos ya se han visto en este fotograma: 03-controles.js)
   } catch (err) { crash(err); return; }
   requestAnimationFrame(loop);
@@ -19372,7 +19510,7 @@ function loop(now) {
 // Atajos en partida: F3 invencible · F4 ir a la escena del nivel · F6 siguiente nivel.
 const TEST = { inv: false, ko: false, fps: false, scene: true, fpsS: 60, upd: 0, drw: 0, steps: 1, worst: 0, wt: 0 };
 // CALIDAD AUTOMÁTICA: si en partida el juego no llega a ~42 fps durante 4 s seguidos, se rebaja un escalón y ya no
-// vuelve a subir en esa sesión (sin altibajos). Escalón 1: sin luz envolvente en los bordes ni flexión de los jefes.
+// vuelve a subir en esa sesión (sin altibajos; desde 2026-12-04 sí sube si luego va holgado, ver QUAL). Escalón 1: sin luz envolvente en los bordes ni flexión de los jefes.
 // Escalón 2: los personajes se pintan directamente, sin la capa de integración (solo queda el tinte del farol).
 // (no cuenta mientras la pestaña está oculta o tras una pausa larga: dt > 250 ms se ignora)
 // (2026-12-01: en pantallas táctiles se empieza en calidad media y se baja antes; al bajar, también baja la resolución del
@@ -19380,7 +19518,11 @@ const TEST = { inv: false, ko: false, fps: false, scene: true, fpsS: 60, upd: 0,
 // (2026-12-02: el móvil empieza en calidad alta, igual que el PC; solo baja si de verdad no llega a los fps)
 // (2026-12-03: Ajustes › Imagen › Calidad. «Automática» es lo de siempre; Alta, Media o Baja fijan el escalón y la calidad
 //  automática no actúa. Con límite de fps, «lento» se mide respecto a ese límite: a 30 fps no se rebaja la calidad)
-const QUAL = { level: 0, slow: 0, ema: 16.7 };
+// (2026-12-04, «sigue con problemas de fps y mala calidad»: la calidad bajaba para toda la sesión por tirones que no eran
+//  del juego —al cargar un nivel, al volver de la pausa o a la app, cuando el móvil vuelve a subir los dibujos a la
+//  gráfica— y ya no se recuperaba. Ahora no cuenta los 3 primeros segundos tras empezar a jugar o reanudar (QUAL.grace) y,
+//  si luego va holgado 10 s seguidos, vuelve a subir un escalón. Si al subir vuelve a ir lento enseguida, ya no lo intenta más)
+const QUAL = { level: 0, slow: 0, ema: 16.7, fast: 0, grace: 0, upAt: -1e9, upFail: 0 };
 const qualManual = () => SET.quality != null && SET.quality !== 'auto';
 function applyQuality() {   // al arrancar y al cambiar el ajuste (también la resolución del lienzo en pantallas táctiles)
   const want = qualManual() ? clamp(Math.round(+SET.quality) || 0, 0, 2) : 0;
@@ -19388,11 +19530,20 @@ function applyQuality() {   // al arrancar y al cambiar el ajuste (también la r
   const res = qualManual() ? want : 0;   // (la resolución solo la baja el ajuste elegido a mano: ver resize en 01-nucleo.js)
   if (QUAL.level !== want || (G.resQ || 0) !== res) { QUAL.level = want; G.resQ = res; resize(); }
 }
+function qualGrace(ms) { QUAL.grace = Math.max(QUAL.grace, performance.now() + ms); QUAL.slow = QUAL.fast = 0; QUAL.ema = Math.max(16.7, fpsCapMs()); }
 function autoQuality(ms) {
-  if (!(ms > 0) || ms > 250 || QUAL.level >= 2 || qualManual()) return;
+  if (!(ms > 0) || ms > 250 || qualManual()) return;
+  const now = performance.now(), base = Math.max(16.7, fpsCapMs());
+  if (now < QUAL.grace) return;   // (recién empezado o reanudado: los tirones de ahora no son del juego)
   QUAL.ema += (ms - QUAL.ema) * .05;
-  QUAL.slow = QUAL.ema > Math.max(24, fpsCapMs() * 1.35) ? QUAL.slow + ms : 0;
-  if (QUAL.slow > (COARSE ? 2500 : 4000)) { QUAL.level++; QUAL.slow = 0; QUAL.ema = Math.max(16.7, fpsCapMs()); perfTag('calidad → ' + QUAL.level); PERF.qdrop.push(Math.round(performance.now() / 1000)); console.info('[DARK REQUIEM] calidad automática →', QUAL.level); }   // (2026-12-04: sin tocar la resolución)
+  QUAL.slow = QUAL.level < 2 && QUAL.ema > Math.max(24, fpsCapMs() * 1.35) ? QUAL.slow + ms : 0;
+  if (QUAL.slow > (COARSE ? 2500 : 4000)) {
+    if (now - QUAL.upAt < 12000) QUAL.upFail++;   // (había subido hace poco y no aguanta: no se vuelve a intentar)
+    QUAL.level++; QUAL.slow = QUAL.fast = 0; QUAL.ema = base; perfTag('calidad → ' + QUAL.level); PERF.qdrop.push(Math.round(now / 1000)); console.info('[DARK REQUIEM] calidad automática →', QUAL.level);   // (2026-12-04: sin tocar la resolución)
+    return;
+  }
+  QUAL.fast = QUAL.level > 0 && !QUAL.upFail && QUAL.ema < base * 1.1 ? QUAL.fast + ms : 0;
+  if (QUAL.fast > 10000) { QUAL.level--; QUAL.fast = 0; QUAL.upAt = now; QUAL.ema = base; perfTag('calidad ↑ ' + QUAL.level); console.info('[DARK REQUIEM] calidad automática ↑', QUAL.level); }
 }
 // contador de fps (Ajustes › Imagen › Mostrar fps): abajo en el centro, dentro de la zona segura
 function drawFpsCounter() {
